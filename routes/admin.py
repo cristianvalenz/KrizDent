@@ -15,16 +15,28 @@ from datetime import date, datetime, timezone
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from services.auth import hashear, requiere_superadmin, usuario_actual
+from services.auth import buscar_cuentas, hashear, requiere_superadmin, usuario_actual
 from services.constantes import (ESTADOS_REPORTE, MODULOS, ROLES, TIPOS_REPORTE)
 from services.documentos import validar_ruc
+from services.seguridad import clave_temporal, problema_de_clave
 from services.storage import ErrorSubida, borrar_imagen, subir_logo
 from services.supabase_client import sb
 
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
-CLAVE_POR_DEFECTO = "12345"
+
+def _clave_del_form(acceso: str):
+    """
+    Devuelve (clave, problema, aviso). Si la casilla quedó vacía se genera una
+    al azar, y solo esa se muestra en pantalla: la escrita a mano ya la conoce
+    quien la escribió.
+    """
+    escrita = (request.form.get("clave") or "").strip()
+    if not escrita:
+        nueva = clave_temporal()
+        return nueva, None, f"Contraseña temporal: {nueva} (anótala, no se vuelve a mostrar)."
+    return escrita, problema_de_clave(escrita, acceso), "Usa la contraseña que escribiste."
 
 
 def _slug(texto: str) -> str:
@@ -47,10 +59,8 @@ def _modulos_del_form() -> list:
 
 
 def _usuario_libre(acceso: str, excluir_id=None) -> bool:
-    consulta = sb.table("usuarios").select("id").ilike("usuario", acceso)
-    if excluir_id:
-        consulta = consulta.neq("id", excluir_id)
-    return not consulta.limit(1).execute().data
+    return not any(c["id"] != excluir_id
+                   for c in buscar_cuentas("usuario", acceso, "id, usuario"))
 
 
 def _ocupado(acceso: str, email, excluir_id=None):
@@ -69,10 +79,7 @@ def _ocupado(acceso: str, email, excluir_id=None):
         return f"Ya existe una cuenta con el usuario «{acceso}»."
 
     if email:
-        consulta = sb.table("usuarios").select("id").ilike("email", email)
-        if excluir_id:
-            consulta = consulta.neq("id", excluir_id)
-        if consulta.limit(1).execute().data:
+        if any(c["id"] != excluir_id for c in buscar_cuentas("email", email, "id, email")):
             return f"Ya existe una cuenta con el correo {email}."
     return None
 
@@ -160,7 +167,7 @@ def clinica(clinica_id):
         .eq("clinica_id", clinica_id).order("nombre").execute().data or []
     )
     return render_template("admin/clinica.html", clinica=filas[0], usuarios=usuarios,
-                           modulos=MODULOS, roles=ROLES, clave_defecto=CLAVE_POR_DEFECTO)
+                           modulos=MODULOS, roles=ROLES)
 
 
 @bp.route("/clinicas/<int:clinica_id>/guardar", methods=["POST"])
@@ -252,7 +259,10 @@ def nuevo_usuario(clinica_id):
         return redirect(url_for("admin.clinica", clinica_id=clinica_id))
 
     rol = request.form.get("rol") if request.form.get("rol") in ("dueno", "usuario") else "usuario"
-    clave = (request.form.get("clave") or "").strip() or CLAVE_POR_DEFECTO
+    clave, problema, aviso = _clave_del_form(acceso)
+    if problema:
+        flash(problema, "danger")
+        return redirect(url_for("admin.clinica", clinica_id=clinica_id))
 
     sb.table("usuarios").insert({
         "clinica_id": clinica_id,
@@ -266,7 +276,7 @@ def nuevo_usuario(clinica_id):
         "activo": True,
     }).execute()
 
-    flash(f"Usuario «{acceso}» creado. Contraseña inicial: {clave}", "success")
+    flash(f"Usuario «{acceso}» creado. {aviso}", "success")
     return redirect(url_for("admin.clinica", clinica_id=clinica_id))
 
 
@@ -305,10 +315,13 @@ def reiniciar_clave(usuario_id):
     filas = sb.table("usuarios").select("clinica_id, usuario").eq("id", usuario_id).limit(1).execute().data
     if not filas:
         abort(404)
-    clave = (request.form.get("clave") or "").strip() or CLAVE_POR_DEFECTO
+    clave, problema, aviso = _clave_del_form(filas[0]["usuario"])
+    if problema:
+        flash(problema, "danger")
+        return redirect(url_for("admin.clinica", clinica_id=filas[0]["clinica_id"]))
 
     sb.table("usuarios").update({"password_hash": hashear(clave)}).eq("id", usuario_id).execute()
-    flash(f"Contraseña de «{filas[0]['usuario']}» cambiada a: {clave}", "success")
+    flash(f"Contraseña de «{filas[0]['usuario']}» cambiada. {aviso}", "success")
     return redirect(url_for("admin.clinica", clinica_id=filas[0]["clinica_id"]))
 
 

@@ -1,6 +1,6 @@
 """Historial clínico: entradas por paciente con imágenes adjuntas."""
 
-from flask import Blueprint, flash, redirect, request, url_for
+from flask import Blueprint, abort, flash, redirect, request, url_for
 
 from services.storage import ErrorSubida, borrar_imagen, subir_imagen
 from services.auth import dele, ins, sel, upd
@@ -60,6 +60,12 @@ def nueva(paciente_id):
 @bp.route("/<int:entrada_id>/editar", methods=["POST"])
 def editar(entrada_id):
     paciente_id = int(request.form["paciente_id"])
+
+    # La entrada debe existir, ser de esta clínica y de este paciente: si no,
+    # se subirían imágenes a la carpeta de otro.
+    if not (sel("historial", "id").eq("id", entrada_id)
+            .eq("paciente_id", paciente_id).limit(1).execute().data):
+        abort(404)
 
     upd("historial", {
         "fecha": request.form.get("fecha") or None,

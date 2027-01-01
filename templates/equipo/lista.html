@@ -88,7 +88,7 @@
             <form method="post" action="{{ url_for('equipo.clave', usuario_id=u.id) }}"
                   class="d-flex gap-1"
                   onsubmit="return confirm('Se cambiará la contraseña de {{ u.usuario }}. ¿Continuar?')">
-              <input class="form-control form-control-sm" name="clave" minlength="5" required
+              <input class="form-control form-control-sm" name="clave" type="password" autocomplete="new-password" minlength="{{ largo_clave }}" required
                      placeholder="Nueva clave" style="width:120px" aria-label="Nueva contraseña">
               <button class="btn btn-outline-secondary btn-sm text-nowrap" type="submit">Reiniciar</button>
             </form>

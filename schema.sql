@@ -70,8 +70,8 @@ on conflict (slug) do nothing;
 
 -- El primer superadministrador NO se puede crear desde la web (haría falta
 -- una cuenta para entrar). Se crea desde la terminal:
---     python crear_usuario.py --superadmin Admin "Nombre" clave
---     python crear_usuario.py --clinica krizdent krizdent "KrizDent" clave
+--     python crear_usuario.py --superadmin Admin "Nombre"
+--     python crear_usuario.py --clinica krizdent krizdent "KrizDent"
 
 -- ---------------------------------------------------------------------
 -- 0. PROFESIONALES (odontólogos que se asignan a citas y tratamientos)

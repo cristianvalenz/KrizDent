@@ -10,6 +10,7 @@ from datetime import timedelta
 
 from dotenv import load_dotenv
 from flask import Flask, render_template
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 # Carga las variables del archivo .env ANTES de importar cualquier módulo
 # que las necesite (services/supabase_client.py lee SUPABASE_URL al importarse).
@@ -34,13 +35,24 @@ from routes.recetas import bp as recetas_bp                # noqa: E402
 from routes.reportes import bp as reportes_bp              # noqa: E402
 from services.auth import registrar_guardia                # noqa: E402
 from services.filtros import registrar_filtros             # noqa: E402
+from services.seguridad import leer_secret_key, registrar_seguridad  # noqa: E402
 
 
 def crear_app() -> Flask:
     """Construye y configura la instancia de Flask (patrón application factory)."""
     app = Flask(__name__)
 
-    app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-inseguro-cambiar")
+    # Sin una clave propia la aplicación no arranca (ver services/seguridad.py).
+    app.config["SECRET_KEY"] = leer_secret_key()
+    # Aun en modo desarrollo, un fallo muestra la página de error y deja el
+    # detalle en la consola, nunca en el navegador.
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+
+    # Detrás de un proxy (Render, nginx) la IP real llega en una cabecera. Solo
+    # se le cree si se activa a propósito: sin proxy, cualquiera la falsifica.
+    if os.getenv("PROXY_CONFIABLE", "0") == "1":
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
     # Límite de subida: 8 MB por archivo. Una radiografía panorámica JPG pesa ~1-3 MB.
     app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 
@@ -54,6 +66,9 @@ def crear_app() -> Flask:
 
     # Filtros Jinja propios: |fecha, |hora, |edad, etc.
     registrar_filtros(app)
+    # Rechazo de envíos ajenos y cabeceras. Va primero: se comprueba antes
+    # que la sesión.
+    registrar_seguridad(app)
     # Sesión, permisos y aislamiento por clínica. Va antes de los blueprints
     # para que el before_request cubra todas las rutas que se registren luego.
     registrar_guardia(app)
@@ -118,4 +133,7 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=int(os.getenv("PORT", 5000)),
         debug=os.getenv("FLASK_DEBUG", "0") == "1",
+        # El depurador web permite ejecutar código desde el navegador, y la app
+        # escucha en toda la red del consultorio. La recarga automática sigue.
+        use_debugger=False,
     )

@@ -9,13 +9,20 @@ nunca a la pantalla de inicio de sesión.
 from flask import (Blueprint, flash, redirect, render_template, request,
                    session, url_for)
 
-from services.auth import (clave_correcta, cerrar_sesion, hashear,
-                           iniciar_sesion, modulos_visibles, usuario_actual)
+from services.auth import (buscar_cuentas, clave_correcta, cerrar_sesion,
+                           hashear, iniciar_sesion, modulos_visibles,
+                           usuario_actual)
 from services.constantes import MODULOS
+from services.seguridad import (LARGO_MINIMO_CLAVE, huella_de_clave, intentos,
+                                problema_de_clave, ruta_interna, topes_de_ingreso)
 from services.supabase_client import sb
 
 
 bp = Blueprint("auth", __name__)
+
+# Se compara contra este hash cuando la cuenta no existe, para que la respuesta
+# tarde lo mismo y no delate qué usuarios son reales.
+_HASH_DE_RELLENO = hashear("cuenta-inexistente")
 
 # Dónde cae cada módulo al entrar, si el usuario no tiene "panel".
 INICIO_DE_MODULO = {
@@ -41,36 +48,43 @@ def _destino_tras_entrar(usuario) -> str:
     return url_for("auth.perfil")
 
 
-def _siguiente_seguro(valor: str) -> str:
-    """Solo aceptamos rutas internas: un destino externo sería redirección abierta."""
-    if valor and valor.startswith("/") and not valor.startswith("//"):
-        return valor
-    return ""
-
-
 @bp.route("/entrar", methods=["GET", "POST"])
 def entrar():
     if usuario_actual():
         return redirect(_destino_tras_entrar(usuario_actual()))
 
-    siguiente = _siguiente_seguro(request.args.get("siguiente", ""))
+    siguiente = ruta_interna(request.args.get("siguiente", ""))
 
     if request.method == "POST":
         nombre_usuario = (request.form.get("usuario") or "").strip()
         clave = request.form.get("clave") or ""
 
-        # ilike compara sin distinguir mayúsculas: "Admin" y "admin" entran igual.
-        filas = sb.table("usuarios").select("*").ilike("usuario", nombre_usuario).limit(1).execute().data
+        topes = topes_de_ingreso(nombre_usuario)
+        espera = intentos.minutos_de_espera(topes)
+        if espera:
+            flash(f"Demasiados intentos fallidos. Vuelve a probar en {espera} min.", "danger")
+            return render_template("auth/entrar.html", usuario=nombre_usuario, siguiente=siguiente), 429
+
+        # No distingue mayúsculas: "Admin" y "admin" entran igual.
+        filas = buscar_cuentas("usuario", nombre_usuario)
         usuario = filas[0] if filas else None
+        clave_ok = clave_correcta(usuario or {"password_hash": _HASH_DE_RELLENO}, clave)
 
         # Mismo mensaje para usuario inexistente y clave mala: decir cuál de
         # los dos falló le confirmaría a un atacante qué cuentas existen.
-        if not usuario or not usuario["activo"] or not clave_correcta(usuario, clave):
+        if not usuario or not usuario["activo"] or not clave_ok:
+            intentos.anotar_fallo(topes)
             flash("Usuario o contraseña incorrectos.", "danger")
             return render_template("auth/entrar.html", usuario=nombre_usuario, siguiente=siguiente), 401
 
+        # Se olvidan los fallos de esta cuenta, no los del equipo: si no, quien
+        # ya tiene una cuenta podría probar las demás sin límite.
+        intentos.olvidar(llave for llave in topes if llave[0] != "equipo")
         iniciar_sesion(usuario)
-        destino = _siguiente_seguro(request.form.get("siguiente", ""))
+        if problema_de_clave(clave, usuario["usuario"]):
+            session["cambiar_clave"] = True
+            return redirect(url_for("auth.perfil"))
+        destino = ruta_interna(request.form.get("siguiente", ""))
         return redirect(destino or _destino_tras_entrar(usuario))
 
     return render_template("auth/entrar.html", usuario="", siguiente=siguiente)
@@ -99,8 +113,8 @@ def perfil():
 
             # El correo no sirve para entrar, pero sí para recuperar la clave
             # y recibir avisos: por eso debe seguir siendo único.
-            ocupado = email and sb.table("usuarios").select("id").ilike("email", email) \
-                .neq("id", usuario["id"]).limit(1).execute().data
+            ocupado = any(c["id"] != usuario["id"]
+                          for c in buscar_cuentas("email", email, "id, email"))
 
             if not nombre:
                 flash("El nombre no puede quedar vacío.", "danger")
@@ -117,18 +131,33 @@ def perfil():
             nueva = request.form.get("clave_nueva") or ""
             repetir = request.form.get("clave_repetir") or ""
 
-            if not clave_correcta(usuario, actual):
+            tope = {("perfil", usuario["id"]): 5}
+            espera = intentos.minutos_de_espera(tope)
+            problema = problema_de_clave(nueva, usuario["usuario"])
+            if espera:
+                flash(f"Demasiados intentos fallidos. Vuelve a probar en {espera} min.", "danger")
+            elif not clave_correcta(usuario, actual):
+                intentos.anotar_fallo(tope)
                 flash("La contraseña actual no es correcta.", "danger")
-            elif len(nueva) < 5:
-                flash("La contraseña nueva debe tener al menos 5 caracteres.", "danger")
+            elif problema:
+                flash(problema, "danger")
+            elif nueva == actual:
+                flash("La contraseña nueva debe ser distinta de la actual.", "danger")
             elif nueva != repetir:
                 flash("La contraseña nueva y su repetición no coinciden.", "danger")
             else:
+                nuevo_hash = hashear(nueva)
                 sb.table("usuarios").update(
-                    {"password_hash": hashear(nueva)}
+                    {"password_hash": nuevo_hash}
                 ).eq("id", usuario["id"]).execute()
-                flash("Contraseña actualizada.", "success")
+                # Esta sesión sigue; las de otros equipos se cierran solas.
+                session["huella"] = huella_de_clave({**usuario, "password_hash": nuevo_hash})
+                session.pop("cambiar_clave", None)
+                intentos.olvidar(tope)
+                flash("Contraseña actualizada. Se cerró la sesión en los demás equipos.", "success")
 
         return redirect(url_for("auth.perfil"))
 
-    return render_template("auth/perfil.html", usuario=usuario, modulos=MODULOS)
+    return render_template("auth/perfil.html", usuario=usuario, modulos=MODULOS,
+                           largo_clave=LARGO_MINIMO_CLAVE,
+                           debe_cambiar=bool(session.get("cambiar_clave")))

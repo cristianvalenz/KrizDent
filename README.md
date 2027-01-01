@@ -53,7 +53,7 @@ cp .env.example .env      # en Windows:  copy .env.example .env
 SUPABASE_URL=https://abcdefgh.supabase.co
 SUPABASE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6...
 SUPABASE_BUCKET=historial
-SECRET_KEY=una-cadena-larga-y-aleatoria
+SECRET_KEY=pega-aqui-el-resultado-del-comando-de-abajo
 FLASK_DEBUG=1
 ```
 
@@ -74,6 +74,16 @@ Abre **http://localhost:5000**.
 Para que la segunda persona del consultorio entre desde otra PC de la misma red,
 averigua la IP de esta máquina (`ipconfig` en Windows, `ip addr` en Linux) y que
 abra `http://192.168.x.x:5000`. La app ya escucha en `0.0.0.0`.
+
+---
+
+## Pruebas
+
+```bash
+python -m unittest discover -s pruebas
+```
+
+Usan una base simulada en memoria: no tocan Supabase ni leen tu `.env`.
 
 ---
 
@@ -146,11 +156,12 @@ inicio de `static/js/odontograma.js`. Cambiando `anchoDiente`, `altoDiente`,
 
 ## Antes de usarlo con pacientes reales
 
-Este es un prototipo funcional, no un sistema en producción. Tres cosas quedaron
-fuera a propósito y son las que tienes que resolver antes:
+Antes de cargar historias reales, resuelve estas tres cosas:
 
-**1. No hay login.** Cualquiera que llegue a la URL entra. Agrega Supabase Auth
-y protege las rutas con un decorador antes de exponerlo fuera de tu red local.
+**1. Crea tu cuenta con una contraseña propia.** Se entra con usuario y
+contraseña (mínimo 10 caracteres). La primera cuenta se crea desde la terminal:
+`python crear_usuario.py --superadmin Admin "Tu nombre"`. Quien tenga una
+contraseña antigua y débil deberá cambiarla al entrar.
 
 **2. El bucket es público.** Una radiografía con URL pública es visible para
 cualquiera que tenga el enlace. En producción deja el bucket privado y cambia
