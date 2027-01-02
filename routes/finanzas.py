@@ -243,5 +243,6 @@ def recibo(pago_id):
     if not fila:
         abort(404)
     modo = "attachment" if request.args.get("descargar") else "inline"
-    return Response(generar_recibo_pdf(fila[0]), mimetype="application/pdf", headers={
+    cuenta = _presupuesto(fila[0]["paciente_id"])[1]
+    return Response(generar_recibo_pdf(fila[0], cuenta), mimetype="application/pdf", headers={
         "Content-Disposition": f'{modo}; filename="recibo-{fila[0]["numero"] or pago_id:06d}.pdf"'})

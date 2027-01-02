@@ -375,8 +375,10 @@ class Sistema(unittest.TestCase):
         self.assertNotIn("1,000", texto)
         self.assertNotIn("ebaja", texto)
         self.assertIn("Recibimos tu pago", c.get(f"/pacientes/{pid}").get_data(True))
+        self.assertTrue(c.get(f"/pagos/{pago}/recibo").data.startswith(b"%PDF"))
         self.post(c, f"/pagos/{pago}/anular", data={"motivo": "prueba"})
         self.post(c, f"/pagos/{pago}/whatsapp", (409,))
+        self.assertTrue(c.get(f"/pagos/{pago}/recibo").data.startswith(b"%PDF"))
         self.post(c, "/pagos/999999/whatsapp", (404,))
 
     def test_6_registro_de_cambios(self):
