@@ -1,4 +1,4 @@
-"""Presupuesto del paciente en A4, con rebajas, pagos y avance."""
+"""Presupuesto del paciente en A4, con pagos y avance. La rebaja no sale: es interna."""
 
 import io
 from xml.sax.saxutils import escape
@@ -14,7 +14,6 @@ from services.constantes import ESTADOS_TRATAMIENTO
 from services.documentos import ROTULO_CORTO
 from services.fechas import hoy
 from services.filtros import fecha as texto_fecha
-from services.presupuesto import precio_y_rebaja
 
 TINTA, GRIS, LINEA, AZUL, FONDO = (colors.HexColor(c) for c in
                                    ("#16232E", "#5C6D79", "#C6D0D6", "#1B6E8C", "#F4F7F8"))
@@ -66,19 +65,15 @@ def generar_presupuesto_pdf(paciente: dict, r: dict) -> bytes:
         datos += f"<br/>{ROTULO_CORTO.get(paciente.get('tipo_documento') or 'dni', 'Documento')} {escape(documento)}"
     partes = [Paragraph(datos, TEXTO), Spacer(1, 14)]
 
-    con_rebaja = r["rebaja"] > 0
-    titulos = ["Tratamiento", "Pieza", "Estado"] + (["Precio", "Rebaja"] if con_rebaja else []) + ["Total"]
+    titulos = ["Tratamiento", "Pieza", "Estado", "Costo"]
     filas = [[Paragraph(t, CHICO if i < 3 else ROTULO) for i, t in enumerate(titulos)]]
     for t in r["vigentes"]:
-        precio, rebaja = precio_y_rebaja(t)
         filas.append(
             [Paragraph(escape(t["descripcion"]), TEXTO), Paragraph(str(t.get("pieza") or ""), TEXTO),
-             Paragraph(ESTADOS_TRATAMIENTO[t["estado"]]["etiqueta"], TEXTO)]
-            + ([Paragraph(_soles(precio), DERECHA), Paragraph(f"- {_soles(rebaja)}" if rebaja else "", DERECHA)]
-               if con_rebaja else [])
-            + [Paragraph(_soles(float(t["costo"])), DERECHA)])
+             Paragraph(ESTADOS_TRATAMIENTO[t["estado"]]["etiqueta"], TEXTO),
+             Paragraph(_soles(float(t["costo"])), DERECHA)])
     util = A4[0] - 2 * MARGEN
-    fijos = [38, 68] + ([76, 76] if con_rebaja else []) + [80]
+    fijos = [44, 84, 90]
     tabla = Table(filas, colWidths=[util - sum(fijos)] + fijos, repeatRows=1)
     tabla.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), FONDO), ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -87,8 +82,7 @@ def generar_presupuesto_pdf(paciente: dict, r: dict) -> bytes:
     ]))
     partes += [tabla, Spacer(1, 14)]
 
-    totales = [("Precio", _soles(r["precio"])), ("Rebaja", f"- {_soles(r['rebaja'])}")] if con_rebaja else []
-    totales.append(("<b>Total</b>", f"<b>{_soles(r['total'])}</b>"))
+    totales = [("<b>Total</b>", f"<b>{_soles(r['total'])}</b>")]
     totales += [("Pagado", _soles(r["pagado"])),
                 ("Saldo a favor" if r["saldo"] < 0 else "Falta pagar", _soles(abs(r["saldo"])))]
     cuentas = Table([[Paragraph(a, TEXTO), Paragraph(b, DERECHA)] for a, b in totales],

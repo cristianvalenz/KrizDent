@@ -30,13 +30,17 @@ def mensaje_presupuesto(paciente: dict, r: dict, maximo: int = 15) -> str:
     El resumen que se escribe en WhatsApp: solo lo que paga el paciente. La
     rebaja y los pagos quedan para el consultorio. El PDF se adjunta a mano.
     """
-    soles = "S/ {:,.2f}".format
-    lineas = [f"Hola {paciente['nombre'].split()[0]}, te enviamos tu presupuesto de {datos_clinica()['nombre']}.",
-              f"Fecha: {hoy():%d/%m/%Y}", ""]
+    def soles(n):
+        return f"S/ {n:,.2f}".removesuffix(".00")
+
+    lineas = [f"Hola, {paciente['nombre'].split()[0]} 👋", f"Te saludamos de *{datos_clinica()['nombre']}* 🦷", "",
+              "📋 *Tu presupuesto*"]
     for t in r["vigentes"][:maximo]:
         pieza = f" (pieza {t['pieza']})" if t.get("pieza") else ""
-        lineas.append(f"• {t['descripcion']}{pieza}: {soles(float(t['costo']))}")
+        lineas.append(f"✅ {t['descripcion']}{pieza}: {soles(float(t['costo']))}")
     if len(r["vigentes"]) > maximo:
-        lineas.append(f"• y {len(r['vigentes']) - maximo} más")
-    return "\n".join(lineas + ["", f"*Total: {soles(r['total'])}*", "",
-                               "Si tienes alguna consulta, escríbenos por aquí."])
+        lineas.append(f"Y {len(r['vigentes']) - maximo} tratamientos más")
+    return "\n".join(lineas + [
+        "", f"💰 *Total: {soles(r['total'])}*", f"📅 Fecha: {hoy():%d/%m/%Y}", "",
+        "Si tienes alguna consulta, escríbenos y con gusto te ayudamos. ¡Gracias por confiar en nosotros, "
+        "será un placer cuidar tu sonrisa! 😊"])

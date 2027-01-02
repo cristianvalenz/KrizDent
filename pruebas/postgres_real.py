@@ -250,13 +250,13 @@ class Sistema(unittest.TestCase):
         pid = raiz("select id from pacientes where documento='00000002'")[0][0]
         pagina = c.get("/seguimiento/").get_data(True)
         self.assertIn("Revisión de profilaxis", pagina)
-        self.assertIn("https://wa.me/51900000001?text=Hola%20Mateo", pagina)
+        self.assertIn("https://api.whatsapp.com/send/?phone=51900000001&amp;text=Hola%20Mateo", pagina)
         self.post(c, f"/seguimiento/contacto/{pid}/control")
         self.assertIn("Se le escribió", c.get("/seguimiento/").get_data(True))
         self.post(c, f"/pacientes/{pid}/editar", data={
             "nombre": "Mateo Ejemplo Salas", "tipo_documento": "dni", "documento": "00000002",
             "telefono": "900000001", "no_contactar": "1"})
-        self.assertNotIn("wa.me/51900000001", c.get("/seguimiento/").get_data(True))
+        self.assertNotIn("phone=51900000001", c.get("/seguimiento/").get_data(True))
         self.post(c, f"/seguimiento/controles/{pid}", data={"fecha": "2001-01-01", "motivo": "Pasado"})
         self.post(c, f"/seguimiento/controles/{pid}", data={"fecha": "2040-01-01", "motivo": "Lejano"})
         self.assertEqual(raiz("select motivo from controles where paciente_id=%s and not hecho and fecha > "
@@ -341,17 +341,19 @@ class Sistema(unittest.TestCase):
 
         # WhatsApp: usa el celular de la ficha; si falta, lo pide y lo guarda.
         wa = f"/pacientes/{pid}/presupuesto/whatsapp"
-        texto = unquote(self.post(c, wa).get_json()["enlace"])
+        direccion = self.post(c, wa).get_json()["enlace"]
+        self.assertIn("%F0%9F%A6%B7", direccion)                      # el diente, en UTF-8
+        texto = unquote(direccion)
         self.assertNotIn("Tacna", texto)
-        self.assertTrue(texto.startswith(f"https://wa.me/51{telefono}?text=Hola Diego"), texto)
-        self.assertIn("• Resina <b>&: S/ 150.00\n", texto)
+        self.assertTrue(texto.startswith(f"https://api.whatsapp.com/send/?phone=51{telefono}&text=Hola, Diego 👋"), texto)
+        self.assertIn("✅ Resina <b>&: S/ 150\n", texto)
         self.assertRegex(texto, r"Fecha: \d\d/\d\d/\d{4}\n")
-        for interno in ("180.00", "ebaja", "ugerido", "Pagado"):
+        for interno in ("180", "ebaja", "ugerido", "Pagado"):
             self.assertNotIn(interno, texto)
         raiz("update pacientes set telefono=null where id=%s returning id", pid)
         self.post(c, wa, (400,))
         self.post(c, wa, (400,), data={"telefono": "123"})
-        self.assertIn("wa.me/51987654321", self.post(c, wa, data={"telefono": "987 654 321"}).get_json()["enlace"])
+        self.assertIn("phone=51987654321", self.post(c, wa, data={"telefono": "987 654 321"}).get_json()["enlace"])
         self.assertEqual(raiz("select telefono from pacientes where id=%s", pid)[0][0], "987 654 321")
         raiz("update pacientes set no_contactar=true where id=%s returning id", pid)
         self.post(c, wa, (409,))

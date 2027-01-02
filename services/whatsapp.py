@@ -1,5 +1,5 @@
 """
-Mensajes de WhatsApp sin servicios de pago: se arma un enlace wa.me con el texto
+Mensajes de WhatsApp sin servicios de pago: se arma un enlace con el texto
 ya escrito, y quien atiende lo revisa y lo envía desde el número del consultorio.
 """
 
@@ -16,5 +16,9 @@ def numero(telefono: str):
 
 
 def enlace(telefono: str, mensaje: str):
+    """
+    Va directo a api.whatsapp.com, el mismo servicio gratuito de wa.me: el
+    enlace corto redirige ahí y en el camino puede cambiar los emojis por «�».
+    """
     destino = numero(telefono)
-    return f"https://wa.me/{destino}?text={quote(mensaje, safe='')}" if destino else None
+    return f"https://api.whatsapp.com/send/?phone={destino}&text={quote(mensaje, safe='')}" if destino else None
