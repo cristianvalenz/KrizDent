@@ -452,7 +452,8 @@ a:hover { color: var(--kd-clinico-alt); }
 }
 .kd-panel-diente .fila > :last-child:not(:first-child) { flex: none; }
 .kd-panel-diente .fila strong { font-weight: 600; }
-.kd-panel-diente .fotos { margin-top: 18px; }
+.kd-panel-diente { scroll-margin-top: 16px; }
+.kd-panel-diente .fotos { margin-bottom: 18px; }
 .kd-panel-diente .tira { display: flex; flex-wrap: wrap; gap: 10px; }
 .kd-panel-diente .tira a { text-decoration: none; text-align: center; }
 .kd-panel-diente .tira img {

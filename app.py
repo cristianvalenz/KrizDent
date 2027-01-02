@@ -106,6 +106,15 @@ def crear_app() -> Flask:
     app.register_blueprint(actividad_bp)
 
     # ---- Manejo de errores ------------------------------------------------
+    # Cada archivo de diseño lleva su fecha en la dirección: así el navegador toma
+    # el nuevo apenas cambia, sin tener que pulsar Ctrl + F5.
+    @app.url_defaults
+    def version_de_estaticos(endpoint, valores):
+        if endpoint == "static" and "v" not in valores:
+            ruta = os.path.join(app.static_folder, valores.get("filename", ""))
+            if os.path.isfile(ruta):
+                valores["v"] = int(os.path.getmtime(ruta))
+
     @app.errorhandler(404)
     def no_encontrado(_e):
         return render_template(

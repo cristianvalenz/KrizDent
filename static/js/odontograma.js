@@ -357,13 +357,11 @@
             const caja = nodo("section", "fotos"), titulo = nodo("div", "cabeza");
             titulo.appendChild(nodo("h3", "mb-0", "Fotos y radiografías"));
             const botones = nodo("div", "d-flex gap-2");
-            if (fotos.length > 1) {
-                const comparar = nodo("button", "btn btn-outline-secondary btn-sm", "Antes y después");
-                comparar.type = "button";
-                comparar.addEventListener("click", () => abrirComparar(fdi, fotos));
-                botones.appendChild(comparar);
-            }
-            const subir = nodo("label", "btn btn-outline-secondary btn-sm mb-0", "Subir foto");
+            const comparar = nodo("button", "btn btn-outline-secondary btn-sm", "Antes y después");
+            comparar.type = "button";
+            comparar.disabled = fotos.length < 2;
+            comparar.addEventListener("click", () => abrirComparar(fdi, fotos));
+            const subir = nodo("label", "btn btn-primary btn-sm mb-0", "Subir foto");
             const entrada = nodo("input", "visually-hidden");
             Object.assign(entrada, { type: "file", accept: "image/png,image/jpeg,image/webp", multiple: true });
             entrada.addEventListener("change", function () {
@@ -379,13 +377,14 @@
                     .finally(() => { if (elegida === fdi) verPieza(fdi); });
             });
             subir.appendChild(entrada);
-            botones.appendChild(subir);
+            botones.append(subir, comparar);
             titulo.appendChild(botones);
             caja.appendChild(titulo);
-            if (!fotos.length) {
-                caja.appendChild(nodo("p", "kd-pista mb-0", "Todavía no hay. También puedes unir a este diente una imagen de la historia clínica."));
-                return caja;
+            if (fotos.length < 2) {
+                caja.appendChild(nodo("p", "kd-pista mb-0", (fotos.length ? "Hay una foto. Sube otra" : "Todavía no hay. Sube dos fotos")
+                    + " de este diente para usar «Antes y después»."));
             }
+            if (!fotos.length) return caja;
             const tira = nodo("div", "tira");
             fotos.forEach(function (f) {
                 const enlace = nodo("a"), img = nodo("img");
@@ -412,7 +411,13 @@
             bootstrap.Modal.getOrCreateInstance(modal).show();
         }
 
-        function verPieza(fdi) {
+        /** El panel queda debajo del dibujo: se baja hasta él para que se note que abrió. */
+        function mostrarPanel() {
+            const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            panel.scrollIntoView({ behavior: quieto ? "auto" : "smooth", block: "start" });
+        }
+
+        function verPieza(fdi, bajar) {
             if (!panel) return;
             elegida = fdi;
             Object.entries(capas).forEach(([n, c]) => c.g.classList.toggle("elegido", Number(n) === fdi));
@@ -454,21 +459,30 @@
                     const otro = nodo("button", "btn btn-outline-secondary btn-sm", "Otro tratamiento");
                     otro.type = "button";
                     otro.addEventListener("click", () => window.vincularAPresupuesto(fdi, "", null));
-                    cabeza.appendChild(otro);
+                    const volver = nodo("button", "btn btn-outline-secondary btn-sm", "Elegir otro diente");
+                    volver.type = "button";
+                    volver.addEventListener("click", () => svg.scrollIntoView({ behavior: "smooth", block: "center" }));
+                    const acciones = nodo("div", "d-flex flex-wrap gap-2");
+                    acciones.append(otro, volver);
+                    cabeza.appendChild(acciones);
                     const cuerpo = nodo("div", "cuerpo");
                     cuerpo.append(seccion("Estado actual", hallazgos, "Sin nada marcado."),
                                   seccion("Tratamientos", tratamientos, "Ninguno en el presupuesto."),
                                   seccion("Cambios", historia, "Sin cambios anotados."));
-                    panel.replaceChildren(cabeza, cuerpo, seccionFotos(fdi, d.fotos));
+                    panel.replaceChildren(cabeza, seccionFotos(fdi, d.fotos), cuerpo);
+                    if (bajar) mostrarPanel();
                 })
-                .catch(() => mostrarAviso("No se pudo abrir la pieza " + fdi, true));
+                .catch(function () {
+                    panel.replaceChildren(nodo("p", "mb-0", `No se pudo abrir la pieza ${fdi}. Actualiza la página e inténtalo otra vez.`));
+                    if (bajar) mostrarPanel();
+                });
         }
 
         function manejarClic(objetivo) {
             const g = objetivo.closest(".diente");
             if (!g) return;
             const fdi = Number(g.dataset.pieza), cara = objetivo.closest(".cara-diente");
-            if (nivelPincel === "ver") verPieza(fdi);
+            if (nivelPincel === "ver") verPieza(fdi, true);
             else aplicar(fdi, cara && cara.dataset.cara);
         }
 
