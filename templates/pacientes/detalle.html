@@ -378,14 +378,15 @@
           {% if periodontogramas %}
             <div class="table-responsive">
               <table class="table table-hover align-middle mb-0">
-                <thead><tr><th>Fecha</th><th>%IP (placa)</th><th>%SAS (sangrado)</th><th>Supuración</th><th></th></tr></thead>
+                <thead><tr><th>Fecha</th><th>Medidos</th><th>Placa</th><th>Sangrado</th><th>Bolsas</th><th></th></tr></thead>
                 <tbody>
                   {% for p in periodontogramas %}
                     <tr>
                       <td class="dato small">{{ p.fecha | fecha }}</td>
+                      <td class="dato small">{{ p.medidos }} de {{ p.sitios }}</td>
                       <td class="dato small">{{ p.indice_placa }}%</td>
                       <td class="dato small">{{ p.indice_sangrado }}%</td>
-                      <td class="dato small">{{ p.sitios_supuracion }} sitio(s)</td>
+                      <td class="small">{% if p.con_bolsa %}{{ p.bolsas_medias + p.bolsas_profundas }} en {{ 'el diente' if p.con_bolsa | length == 1 else 'los dientes' }} {{ p.con_bolsa | join(', ') }}{% else %}Ninguna{% endif %}</td>
                       <td class="text-end">
                         <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('periodontograma.ver', periodontograma_id=p.id) }}">Ver</a>
                         {% if es_titular %}<form class="d-inline" method="post" action="{{ url_for('periodontograma.eliminar', periodontograma_id=p.id) }}"

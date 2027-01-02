@@ -6,7 +6,9 @@ Recorre el sistema con un PostgreSQL de verdad. Crea y borra su propia base
 """
 
 import base64
+import html
 import io
+import json
 import os
 import shutil
 import sys
@@ -203,6 +205,29 @@ class Sistema(unittest.TestCase):
         peri = raiz("select id from periodontogramas")[0][0]
         self.post(c, f"/periodontograma/{peri}", data={"notas": "editado"})
         self.assertEqual(raiz("select notas from periodontogramas")[0][0], "editado")
+        # El examen llega en un solo campo: se guarda lo posible y se descarta lo demás.
+        medida = lambda **k: json.dumps({"16": {"vestibular": {
+            "sondaje": [7, 4, 99], "margen": [2, None, "x"], "sangrado": [True, False, "si"]}},
+            "46": {"ausencia": True}, "99": {"ausencia": True}, "15": {}, **k})
+        self.post(c, f"/periodontograma/{peri}", data={"datos": medida()})
+        datos, sangrado, nic = raiz("select datos, indice_sangrado, media_nic from periodontogramas")[0]
+        self.assertEqual(sorted(datos), ["16", "46", "_filas"])
+        self.assertEqual(datos["16"]["vestibular"]["sondaje"], [7, 4, None])
+        self.assertEqual((float(sangrado), float(nic)), (round(100 / 186, 2), 6.5))
+        self.post(c, f"/periodontograma/{peri}", data={"notas": "solo notas"})      # no borra las medidas
+        self.assertEqual(raiz("select datos from periodontogramas")[0][0], datos)
+        self.post(c, f"/periodontograma/{peri}", esperado=(400,), data={"datos": "{mal"})
+        self.assertIn("2 en el diente 16", c.get(f"/pacientes/{pid}").get_data(True))
+        # Si el niño cambia de dientes, el examen conserva los de ese día. Uno nuevo usa los de hoy.
+        raiz("update pacientes set tipo_paciente='mixta' where id=%s returning id" % pid)
+        self.assertIn('"superior": [18, 17,', html.unescape(c.get(f"/periodontograma/{peri}").get_data(True)))
+        nuevo = html.unescape(c.get(f"/periodontograma/pacientes/{pid}/nuevo").get_data(True))
+        self.assertIn('"superior": [17, 16, 55,', nuevo)
+        self.assertIn('"bolsas_profundas": 1', nuevo)
+        self.post(c, f"/periodontograma/pacientes/{pid}/nuevo", data={"datos": medida()})
+        self.assertEqual(c.get(f"/pacientes/{pid}/historial/pdf").status_code, 200)
+        raiz("delete from periodontogramas where id <> %s", peri)
+        raiz("update pacientes set tipo_paciente='adulto' where id=%s returning id" % pid)
         self.post(c, f"/laboratorio/pacientes/{pid}/nuevo", data={"descripcion": "Corona"})
         lab = raiz("select id from trabajos_laboratorio")[0][0]
         self.post(c, f"/laboratorio/{lab}/estado", data={"estado": "listo"})

@@ -32,6 +32,7 @@ from services.filtros import edad as _texto_edad
 from services.filtros import fecha as _texto_fecha
 from services.dientes import filas
 from services.odontograma_pdf import dibujar_odontograma, leyenda_odontograma
+from services.periodonto import filas_de
 from services.periodontograma_pdf import (dibujar_periodontograma,
                                           indices_periodontograma,
                                           leyenda_periodontograma)
@@ -206,9 +207,10 @@ def generar_historial_pdf(paciente: dict, entradas: list,
             ESTILOS["cuerpo_gris"]))
         story.append(Spacer(1, 4))
 
+        filas_p = filas_de(periodontograma.get("datos") or {}, paciente)
         carta = dibujar_periodontograma(
             periodontograma.get("datos") or {},
-            paciente.get("tipo_paciente") or "adulto",
+            filas_p,
         )
         # Mismo cuidado que con el odontograma: scale() no toca width/height y
         # Platypus seguiría reservando el tamaño original.
@@ -238,7 +240,7 @@ def generar_historial_pdf(paciente: dict, entradas: list,
         story.append(tabla_leyenda)
         story.append(Spacer(1, 6))
 
-        indices = indices_periodontograma(periodontograma)
+        indices = indices_periodontograma(periodontograma, filas_p)
         tabla_indices = Table(
             [[Paragraph(e, ESTILOS["etiqueta"]) for e, _ in indices],
              [Paragraph(v, ESTILOS["valor"]) for _, v in indices]],

@@ -160,7 +160,7 @@
    variables se heredan, basta redeclararlas una vez y todo lo que hay
    dentro (rótulos, bordes, números FDI) queda legible sobre el papel.
    --------------------------------------------------------------------- */
-.kd-odontograma, .kd-pg-scroll {
+.kd-odontograma, .kd-pg-carta {
     --kd-texto:      #16232E;
     --kd-texto-2:    #6C7C88;
     --kd-texto-3:    #7C8A94;
@@ -642,95 +642,72 @@ a:hover { color: var(--kd-clinico-alt); }
 }
 
 /* =====================================================================
-   PERIODONTOGRAMA — carta clínica: una columna por pieza, con los dientes
-   dibujados dentro de la misma cuadrícula que sus mediciones.
+   PERIODONTOGRAMA: la carta se dibuja arriba y el mando queda siempre abajo
    ===================================================================== */
-.kd-pg-scroll {
-    overflow-x: auto;
-    padding-bottom: 4px;
-    /* Mismo criterio que el odontograma: papel claro en los dos temas. */
-    background: var(--kd-papel);
-    color: var(--kd-papel-texto);
-    border-radius: var(--kd-radio);
-}
-.kd-pg-tabla { color: var(--kd-papel-texto); }
-.kd-pg-tabla { border-collapse: collapse; min-width: max-content; }
-
-.kd-pg-rotulo {
-    position: sticky; left: 0; z-index: 2;
-    background: var(--kd-papel);
-    padding: 1px 10px 1px 0;
-    text-align: right; white-space: nowrap;
-    font-size: .58rem; font-weight: 600;
- color: var(--kd-texto-3);
-}
-.kd-pg-rotulo-cara { color: var(--kd-clinico); }
-
-.kd-pg-celda { width: 58px; min-width: 58px; padding: 1px 2px; text-align: center; }
-.kd-pg-div { border-left: 2px solid var(--kd-clinico); }
-
-.kd-pg-arcada th {
-    padding: 14px 0 4px;
-    text-align: center; color: var(--kd-clinico);
-    font-size: .7rem; font-weight: 700;
-    border-bottom: 2px solid var(--kd-clinico);
-}
-.kd-pg-piezas th {
-    padding: 5px 2px;
-    font: 600 .7rem "Instrument Sans", system-ui, sans-serif; color: var(--kd-clinico);
+.kd-pg-resumen { margin: 0; border: 0; border-bottom: 1px solid var(--kd-mineral); border-radius: 0; }
+.kd-pg-resumen dd small { display: block; font-size: .76rem; font-weight: 400; color: var(--kd-texto-2); }
+.kd-pg-resumen .dientes dd { display: flex; flex-wrap: wrap; gap: 5px; }
+.kd-pg-resumen .dientes button {
+    padding: 2px 8px; font-size: .85rem; font-weight: 600; color: #fff;
+    background: var(--tono); border: 0; border-radius: 4px;
 }
 
-/* Trío de sitios: mesial · central · distal */
-.kd-pg-trio { display: flex; gap: 1px; justify-content: center; }
-.kd-pg-mini, .kd-pg-caja {
-    height: 17px; padding: 0;
-    border: 1px solid var(--kd-mineral); border-radius: 2px;
-    background: var(--kd-papel); color: var(--kd-papel-texto);
-    font: 9px "Instrument Sans", system-ui, sans-serif; text-align: center;
+.kd-pg-leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; font-size: .8rem; color: var(--kd-texto-2); }
+.kd-pg-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+.kd-pg-leyenda i { width: 9px; height: 16px; border-radius: 3px; }
+.kd-pg-leyenda i.punto, .kd-pincel i.punto { width: 11px; height: 11px; border-radius: 50%; }
+.kd-pg-leyenda i.gota, .kd-pincel i.gota {
+    width: 11px; height: 11px; background: #C92A2A; border-radius: 0 50% 50% 50%; transform: rotate(45deg);
 }
-.kd-pg-mini { width: 17px; }
-.kd-pg-caja { width: 34px; }
-.kd-pg-mini:focus, .kd-pg-caja:focus { outline: 1px solid var(--kd-clinico); border-color: var(--kd-clinico); }
-.kd-pg-mini::-webkit-outer-spin-button,
-.kd-pg-mini::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.kd-pg-mini[type=number] { -moz-appearance: textfield; }
-.kd-pg-azul { color: var(--kd-clinico); border-color: #BBD3DE; }
 
-/* Casillas de sangrado / placa / supuración / ausencia / implante */
-.kd-pg-tog { display: inline-flex; cursor: pointer; }
-.kd-pg-tog input { position: absolute; opacity: 0; width: 0; height: 0; }
-.kd-pg-tog span {
-    display: block; width: 15px; height: 15px;
-    border: 1px solid var(--kd-mineral); border-radius: 2px;
-    background: var(--kd-apagado);
-    transition: background .1s, border-color .1s;
+/* Papel claro en los dos temas, como el odontograma */
+.kd-pg-carta { overflow-x: auto; padding: 4px 14px 14px; background: var(--kd-papel); border: 1px solid var(--kd-mineral); border-radius: var(--kd-radio); }
+.kd-pg-carta h2 { position: sticky; left: 0; margin: 12px 0 6px; font-size: 1rem; color: var(--kd-papel-texto); }
+.kd-pg-carta svg { display: block; width: 100%; min-width: 860px; font-family: inherit; }
+.kd-pg-carta text { text-anchor: middle; font-size: 21px; fill: #6C7C88; pointer-events: none; }
+.kd-pg-carta text.mm { font-size: 25px; font-weight: 700; fill: revert-layer; }
+.kd-pg-carta text.pieza { font-size: 23px; font-weight: 600; fill: #16232E; }
+.kd-pg-carta text.pieza.elegida { fill: #1B6E8C; }
+.kd-pg-carta text.extra { font-size: 15px; fill: #B3261E; }
+.kd-pg-carta text.furca { font-size: 15px; font-weight: 700; fill: #B3261E; }
+.kd-pg-carta text.rotulo { text-anchor: start; font-size: 23px; font-weight: 600; fill: #16232E; }
+.kd-pg-carta text.rotulo.chico { font-size: 18px; font-weight: 400; fill: #6C7C88; }
+.kd-pg-carta .sitio { fill: transparent; cursor: pointer; }
+.kd-pg-carta .sitio:hover { fill: #1B6E8C; fill-opacity: .08; }
+.kd-pg-carta .cursor { fill: #1B6E8C; fill-opacity: .1; stroke: #1B6E8C; stroke-width: 3.5; pointer-events: none; }
+
+.kd-pg-mando {
+    position: sticky; bottom: 0; z-index: 5;
+    display: grid; grid-template-columns: minmax(170px, auto) 1fr auto auto; gap: 14px 26px; align-items: start;
+    padding: 14px 18px; background: var(--kd-esmalte);
+    border-top: 2px solid var(--kd-clinico); border-radius: 0 0 var(--kd-radio) var(--kd-radio);
 }
-.kd-pg-tog-sangrado input:checked + span   { background: var(--kd-lesion); border-color: var(--kd-lesion); }
-.kd-pg-tog-placa input:checked + span      { background: var(--kd-clinico); border-color: var(--kd-clinico); }
-.kd-pg-tog-supuracion input:checked + span { background: #C9A227; border-color: #C9A227; }
-.kd-pg-tog-marca span { background: #fff; }
-.kd-pg-tog-marca input:checked + span      { background: var(--kd-papel-texto); border-color: var(--kd-papel-texto); }
-
-/* Dientes dibujados sobre papel milimetrado */
-.kd-pg-celda-diente { padding: 0; }
-.kd-pg-fila-dientes td {
-    background-image: repeating-linear-gradient(to bottom, transparent 0 6px, #EDF3F6 6px 7px);
+.kd-pg-mando .donde strong { display: block; font-size: 1.15rem; }
+.kd-pg-mando .medida > .kd-pista { margin-left: 10px; }
+.kd-pg-mando .teclas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.kd-pg-mando .teclas button {
+    min-width: 40px; height: 40px; padding: 0 8px; font-size: 1.02rem; font-weight: 600;
+    color: var(--kd-texto); background: var(--kd-esmalte);
+    border: 1px solid var(--kd-borde-2); border-bottom: 3px solid var(--tono, var(--kd-borde-2)); border-radius: 5px;
 }
-.kd-pg-diente { display: block; width: 100%; height: 76px; }
-
-.kd-pg-medias { display: flex; flex-wrap: wrap; gap: 18px; font-size: .74rem; color: var(--kd-texto-2); }
-.kd-pg-indices { display: flex; flex-wrap: wrap; gap: 14px; font-size: .74rem; font-weight: 600; }
-.kd-pg-idx-placa { color: var(--kd-clinico); }
-.kd-pg-idx-sangrado { color: var(--kd-lesion); }
-
-.kd-pg-leyenda { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; font-size: .7rem; color: var(--kd-texto-2); }
-.kd-pg-leyenda span { display: inline-flex; align-items: center; gap: 5px; }
-.kd-pg-muestra { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
-.kd-pg-muestra-sangrado   { background: var(--kd-lesion); }
-.kd-pg-muestra-placa      { background: var(--kd-clinico); }
-.kd-pg-muestra-supuracion { background: #C9A227; }
-.kd-pg-muestra-linea-azul { height: 3px; border-radius: 0; background: var(--kd-clinico); }
-.kd-pg-muestra-linea-roja { height: 3px; border-radius: 0; background: var(--kd-lesion); }
+.kd-pg-mando .teclas button:hover { background: var(--kd-hover); }
+.kd-pg-mando .teclas .borrar { font-size: .85rem; font-weight: 500; }
+.kd-pg-mando .marcas .kd-pista { display: block; margin-bottom: 8px; }
+.kd-pg-mando .kd-pincel { min-height: 38px; padding-left: 11px; }
+.kd-pg-mando :disabled { opacity: .45; }
+.kd-pg-mando .guardar { display: flex; flex-direction: column; gap: 8px; }
+.kd-pg-mando .diente { grid-column: 1 / -1; }
+.kd-pg-mando .campos { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 22px; padding-top: 12px; border-top: 1px solid var(--kd-mineral); font-size: .85rem; }
+.kd-pg-mando .campos .form-check-input { margin: 0 6px 0 0; vertical-align: -4px; }
+.kd-pg-mando .campos .form-select, .kd-pg-mando .campos .form-control { min-width: 130px; margin-top: 4px; }
+@media (max-width: 1100px) { .kd-pg-mando { grid-template-columns: 1fr auto; } .kd-pg-mando .medida { grid-column: 1 / -1; grid-row: 2; } }
+@media (max-width: 640px) {
+    .kd-pg-mando { padding: 10px 12px; gap: 10px; }
+    .kd-pg-mando .medida > .kd-pista, .kd-pg-mando .marcas .kd-pista { display: none; }
+    .kd-pg-mando .teclas button { min-width: 34px; }
+    .kd-pg-mando .guardar { flex-direction: row; grid-column: 1 / -1; }
+    .kd-pg-mando .guardar .btn { flex: 1; white-space: nowrap; }
+}
 
 /* Calendario mensual de citas */
 .kd-calendario td { width: 14.28%; height: 108px; vertical-align: top; padding: 6px; }
@@ -894,13 +871,12 @@ a:hover { color: var(--kd-clinico-alt); }
     .nav-link { min-height: 40px; display: flex; align-items: center; }
 
     /* Casillas y radios: 15px es imposible de acertar con el dedo */
-    .form-check-input:not(.kd-pg-scroll *) { width: 20px; height: 20px; margin-top: .15em; }
-    .kd-check input:not(.kd-pg-scroll *) { width: 19px; height: 19px; }
+    .form-check-input:not(.kd-pg-carta *) { width: 20px; height: 20px; margin-top: .15em; }
+    .kd-check input:not(.kd-pg-carta *) { width: 19px; height: 19px; }
     .kd-pincel { min-height: 38px; }
 
     /* El campo no debe medir menos de 16px o iOS hace zoom al enfocarlo */
     .form-control, .form-select { font-size: 16px; }
-    .kd-pg-mini, .kd-pg-caja { font-size: 9px; }   /* la carta sigue igual */
 
     /* Cabecera un poco más compacta: es fija y no debe comerse la pantalla */
     .kd-sidebar { padding: 8px 12px; gap: 6px 8px; }
@@ -928,21 +904,21 @@ a:hover { color: var(--kd-clinico-alt); }
 
 /* Las zonas anchas (odontograma, carta periodontal, tablas) se desplazan en
    horizontal: una barra fina estorba menos que la del sistema. */
-.kd-odontograma, .kd-pg-scroll, .table-responsive {
+.kd-odontograma, .kd-pg-carta, .table-responsive {
     scrollbar-width: thin;
     scrollbar-color: #C6D0D6 transparent;
 }
 .kd-odontograma::-webkit-scrollbar,
-.kd-pg-scroll::-webkit-scrollbar,
+.kd-pg-carta::-webkit-scrollbar,
 .table-responsive::-webkit-scrollbar { height: 9px; width: 9px; }
 .kd-odontograma::-webkit-scrollbar-track,
-.kd-pg-scroll::-webkit-scrollbar-track,
+.kd-pg-carta::-webkit-scrollbar-track,
 .table-responsive::-webkit-scrollbar-track { background: transparent; }
 .kd-odontograma::-webkit-scrollbar-thumb,
-.kd-pg-scroll::-webkit-scrollbar-thumb,
+.kd-pg-carta::-webkit-scrollbar-thumb,
 .table-responsive::-webkit-scrollbar-thumb { background: #C6D0D6; border-radius: 999px; }
 .kd-odontograma::-webkit-scrollbar-thumb:hover,
-.kd-pg-scroll::-webkit-scrollbar-thumb:hover,
+.kd-pg-carta::-webkit-scrollbar-thumb:hover,
 .table-responsive::-webkit-scrollbar-thumb:hover { background: #A9BAC4; }
 
 /* =====================================================================
@@ -979,7 +955,7 @@ a:hover { color: var(--kd-clinico-alt); }
     .card-body { padding: 12px; }
 
     /* En papel no hay scroll: nada debe quedar recortado */
-    .kd-odontograma, .kd-pg-scroll, .table-responsive { overflow: visible !important; }
+    .kd-odontograma, .kd-pg-carta, .table-responsive { overflow: visible !important; }
     .kd-odontograma svg { min-width: 0; }
 
     /* La barra lateral no se imprime, así que el membrete va aquí */

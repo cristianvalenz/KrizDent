@@ -9,6 +9,8 @@ from routes.precios import catalogo
 from services import constantes
 from services.precios_sugeridos import CATEGORIAS_PRECIO
 from services.presupuesto import mensaje_presupuesto, mensaje_recibo, precio_y_rebaja, resumen
+from services.periodonto import filas_de
+from services.periodonto import resumen as resumen_periodonto
 from services.whatsapp import numero
 from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
                                   ESTADOS_LABORATORIO, ESTADOS_ORTODONCIA,
@@ -242,8 +244,10 @@ def detalle(paciente_id):
 
     periodontogramas = (
         sel("periodontogramas", "*").eq("paciente_id", paciente_id)
-        .order("fecha", desc=True).execute().data or []
+        .order("fecha", desc=True).order("id", desc=True).execute().data or []
     )
+    for p in periodontogramas:
+        p.update(resumen_periodonto(p["datos"], filas_de(p["datos"], paciente)))
 
     # --- Plan de tratamiento: piezas con hallazgo, para poder "vincular" cada
     # una a una línea de presupuesto desde el odontograma. Un hallazgo puede

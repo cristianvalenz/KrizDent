@@ -75,7 +75,9 @@ window.KDDientes = (function () {
         };
     }
 
-    function raices(fdi) {
+    /** porDentro: la raíz palatina, que por fuera queda detrás, pasa adelante. */
+    function raices(fdi, porDentro) {
+        if (porDentro) return raices(fdi).reverse();
         const sup = esSuperior(fdi), n = fdi % 10, t = tipo(fdi);
         if (t === "molar") {
             const abre = esTemporal(fdi) ? 1.25 : n === 8 ? .55 : n === 7 ? .8 : 1;
@@ -211,8 +213,9 @@ window.KDDientes = (function () {
     /**
      * La pieza de frente. d = { estado, caras: {cara: estado}, perno,
      * endodoncia: "hecha" | "pendiente" }. El origen es el centro del cuello.
+     * porDentro dibuja la cara palatina o lingual.
      */
-    function frente(fdi, d = {}) {
+    function frente(fdi, d = {}, porDentro = false) {
         const m = medidas(fdi), id = "kdc" + (++serie), w = m.ancho / 2;
         const ausente = d.estado === "ausente", resto = d.estado === "remanente_radicular", implante = d.estado === "implante";
         const corona = d.estado === "corona_buena" || d.estado === "corona_mala";
@@ -241,7 +244,7 @@ window.KDDientes = (function () {
             s += `<path d="M${-r0} 2L${r0} 2L${r1} ${-l + 8}Q0 ${-l - 12} ${-r1} ${-l + 8}Z" fill="url(#kdd-metal)" stroke="#56626A" stroke-width="1.4"/>${roscas}` +
                  `<path d="M${-r0 * 1.15} -4H${r0 * 1.15}L${r0 * .8} 14H${-r0 * .8}Z" fill="url(#kdd-metal)" stroke="#56626A" stroke-width="1.4"/>`;
         } else {
-            raices(fdi).forEach((r, i) => {
+            raices(fdi, porDentro).forEach((r, i) => {
                 s += `<clipPath id="${id}r${i}"><path d="${r.forma}"/></clipPath><g transform="${R}">` +
                     `<path d="${r.forma}" fill="url(#kdd-raiz)"/><path d="${r.forma}" fill="url(#kdd-lados)"/>` +
                     `<g clip-path="url(#${id}r${i})"><path d="${r.conducto}" fill="none" stroke="#8B6531" stroke-opacity=".2" stroke-width="7" ${fijo}/></g>` +
