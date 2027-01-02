@@ -51,7 +51,7 @@
             {% set c = b.cita %}
             <button type="button" class="kd-agenda-cita estado-{{ c.estado }}" data-bs-toggle="modal" data-bs-target="#cita-{{ c.id }}"
                     style="top:calc(var(--media) * {{ b.arriba }});height:calc(var(--media) * {{ b.alto }});left:{{ 100 * b.carril / b.carriles }}%;width:{{ 100 / b.carriles }}%">
-              <b>{{ c.fecha_hora | hora }} {{ c.pacientes.nombre }}</b>{{ c.motivo or 'Sin motivo' }}
+              <b>{% if medicos.get(c.paciente_id, {}).altos %}<i class="kd-ojo" title="Tiene avisos médicos">!</i>{% endif %}{{ c.fecha_hora | hora }} {{ c.pacientes.nombre }}</b>{{ c.motivo or 'Sin motivo' }}
             </button>
           {% endfor %}
           {% if d == hoy and abre <= ahora.hour < cierra %}
@@ -75,6 +75,7 @@
       <p class="mb-1">{{ c.fecha_hora | fecha_hora }}, {{ c.duracion_min }} min</p>
       <p class="mb-1">{{ c.motivo or 'Sin motivo' }}{% if c.profesionales %}, con {{ c.profesionales.nombre }}{% endif %}</p>
       {% if c.notas %}<p class="text-muted mb-1">{{ c.notas }}</p>{% endif %}
+      {% set m = medicos.get(c.paciente_id) %}{% if m %}{% include 'partials/_avisos_cita.html' %}{% endif %}
       <form class="d-flex flex-wrap gap-2 mt-3" method="post" action="{{ url_for('citas.cambiar_estado', cita_id=c.id) }}">
         {% for clave, info in estados.items() %}
           <button class="btn btn-sm {{ 'btn-primary' if clave == c.estado else 'btn-outline-secondary' }}" name="estado" value="{{ clave }}" {{ 'disabled' if clave == c.estado }}>{{ info.etiqueta }}</button>

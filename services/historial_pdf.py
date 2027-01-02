@@ -133,7 +133,8 @@ def _fila_dato(etiqueta, valor):
 def generar_historial_pdf(paciente: dict, entradas: list,
                           odontograma: dict | None = None,
                           odontograma_caras: dict | None = None,
-                          periodontograma: dict | None = None) -> bytes:
+                          periodontograma: dict | None = None,
+                          ficha: dict | None = None) -> bytes:
     """
     paciente: fila de "pacientes".
     entradas: filas de "historial" (con o sin historial_imagenes embebidas),
@@ -142,6 +143,7 @@ def generar_historial_pdf(paciente: dict, entradas: list,
               ficha web ({"11": {"estado":..., "perno":...}}, {"11": {"oclusal":...}}).
     periodontograma: la fila más reciente de "periodontogramas", o None si el
               paciente no tiene ninguno (entonces la sección no se imprime).
+    ficha: el resumen de services.ficha_medica (avisos, medicinas y fecha).
     Devuelve los bytes del PDF.
     """
     buffer = io.BytesIO()
@@ -280,19 +282,28 @@ def generar_historial_pdf(paciente: dict, entradas: list,
     story.append(tabla_datos)
     story.append(Spacer(1, 10))
 
-    # ---- Alergias: banner verde o rojo, igual que en la ficha web -----------
-    alergias = paciente.get("alergias")
-    color_banner = ROJO if alergias else VERDE
-    fondo_banner = colors.HexColor("#FBEAEA") if alergias else colors.HexColor("#E6F4EF")
-    texto_banner = f"Alergias: {escape(alergias)}" if alergias else "Alergias: Sin alergias"
-    tabla_alergia = Table([[Paragraph(texto_banner, ParagraphStyle(
-        "alergia", fontName="Helvetica-Bold", fontSize=9.5, textColor=color_banner))]],
-        colWidths=[doc.width])
+    # ---- Ficha médica: los mismos avisos que se ven antes de atender ---------
+    avisos, medicinas = (ficha or {}).get("avisos") or [], (ficha or {}).get("medicinas")
+    estado = (ficha or {}).get("estado", "falta")
+    color_banner = ROJO if avisos else (GRIS if estado in ("falta", "incompleta") else VERDE)
+    fondo_banner = colors.HexColor("#FBEAEA" if avisos else "#F4F7F8" if color_banner == GRIS else "#E6F4EF")
+    estilo = ParagraphStyle("medica", fontName="Helvetica", fontSize=9.5, leading=13)
+    fuerte = ParagraphStyle("medica_f", parent=estilo, fontName="Helvetica-Bold", textColor=color_banner)
+    lineas = [Paragraph("Ficha médica" if avisos else "Ficha médica sin llenar" if estado == "falta"
+                        else "Ficha médica incompleta" if estado == "incompleta" else "Ficha médica sin avisos", fuerte)]
+    lineas += [Paragraph("•  " + escape(a["titulo"]), estilo) for a in avisos]
+    if medicinas:
+        lineas.append(Paragraph("Toma: " + escape(", ".join(medicinas.split("\n")).replace("\r", "")), estilo))
+    if (ficha or {}).get("actualizado_en"):
+        lineas.append(Paragraph(f"Actualizada el {_fecha_iso_a_es(ficha['actualizado_en'])}", ESTILOS["cuerpo_gris"]))
+    tabla_alergia = Table([[x] for x in lineas], colWidths=[doc.width])
     tabla_alergia.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), fondo_banner),
         ("BOX", (0, 0), (-1, -1), 0.6, color_banner),
-        ("TOPPADDING", (0, 0), (-1, -1), 7),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("TOPPADDING", (0, 0), (-1, 0), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, -1), (-1, -1), 7),
         ("LEFTPADDING", (0, 0), (-1, -1), 10),
     ]))
     story.append(tabla_alergia)

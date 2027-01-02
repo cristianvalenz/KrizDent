@@ -177,7 +177,7 @@ MOTIVOS_CONTACTO = {
 
 # Nombre legible de cada tabla en el registro de cambios.
 TABLAS_ACTIVIDAD = {
-    "pacientes": "Paciente", "citas": "Cita", "historial": "Evolución",
+    "pacientes": "Paciente", "citas": "Cita", "historial": "Evolución", "fichas_medicas": "Ficha médica", "presiones": "Presión",
     "historial_imagenes": "Imagen clínica", "odontograma": "Odontograma (pieza)",
     "odontograma_caras": "Odontograma (cara)", "odontograma_versiones": "Versión del odontograma",
     "ortodoncia_aparatos": "Aparato de ortodoncia", "periodontogramas": "Periodontograma",
@@ -233,6 +233,7 @@ MODULO_DE_BLUEPRINT = {
     "dashboard":       "panel",
     "pacientes":       "pacientes",
     "historial":       "pacientes",
+    "ficha_medica":    "pacientes",
     "odontograma":     "pacientes",
     "periodontograma": "pacientes",
     "consentimientos": "pacientes",

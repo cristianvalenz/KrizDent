@@ -13,6 +13,8 @@
   </a>
 </div>
 
+<div style="max-width:760px">{% set sin_acciones = true %}{% include 'partials/_antes_de_atender.html' %}</div>
+
 <form method="post" id="form-receta" class="card" style="max-width:760px">
   <div class="card-body">
     <div class="row g-3">
@@ -21,6 +23,7 @@
         <textarea class="form-control" id="contenido" name="contenido" rows="8" required
                   placeholder="Amoxicilina 500 mg — 1 cápsula cada 8 horas por 7 días&#10;Ibuprofeno 400 mg — 1 tableta cada 8 horas si hay dolor"
                   autofocus></textarea>
+        <div class="kd-receta-aviso" id="receta-cuidado" role="alert" hidden></div>
         <div class="form-text">
           Una indicación por línea. Esto va dentro del recuadro «Rp.» del PDF, tal como lo escribas.
         </div>
@@ -67,6 +70,21 @@
       aviso.classList.add('visible');
     }
 
+    // Avisa mientras se escribe; no impide recetar, porque decide el odontólogo.
+    var reglas = {{ reglas | tojson }};
+    var campo = document.getElementById('contenido'), cuidado = document.getElementById('receta-cuidado');
+    function revisar() {
+      var palabras = campo.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z]+/g) || [];
+      var textos = [];
+      reglas.forEach(function (r) {
+        var halladas = r.palabras.filter(function (p) { return palabras.indexOf(p) >= 0; });
+        if (halladas.length) textos.push(r.aviso + ' ' + halladas.join(', ') + '.');
+      });
+      cuidado.hidden = !textos.length;
+      cuidado.textContent = textos.join(' ');
+    }
+    campo.addEventListener('input', revisar);
+
     form.addEventListener('submit', function (e) {
       e.preventDefault();
 
@@ -87,7 +105,7 @@
           if (data.ok) {
             if (pestanaPdf) pestanaPdf.location = data.pdf_url;
             mostrarAviso('Receta generada — se abrió en una pestaña nueva.');
-            form.reset();
+            form.reset(); revisar();
           } else {
             if (pestanaPdf) pestanaPdf.close();
             mostrarAviso(data.error || 'No se pudo generar la receta', true);

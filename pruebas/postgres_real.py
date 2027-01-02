@@ -61,6 +61,7 @@ def setUpModule():
             pb.cargar_demo(con)
             pb.cargar_recetas_demo(con)
             pb.cargar_controles_demo(con)
+            pb.cargar_fichas_demo(con)
     os.environ.update(DATABASE_URL=f"postgresql://{pb.USUARIO_APP}:clave-de-prueba@localhost:{PUERTO}/{BASE}",
                       SECRET_KEY="x1" * 20, FLASK_DEBUG="1", PROXY_CONFIABLE="0", CARPETA_ARCHIVOS=CARPETA,
                       CARPETA_RESPALDOS=str(Path(CARPETA) / "respaldos"))
@@ -309,6 +310,67 @@ class Sistema(unittest.TestCase):
         raiz("delete from bitacora where paciente_id=%s and tabla='odontograma'", pid)
         self.post(c, f"/odontograma/{pid}", json={"pieza": 46, "estado": "corona_buena"})
         self.assertEqual([x["vista"]["estado"] for x in momentos(46)["momentos"]], ["corona_mala", "corona_buena"])
+
+    def test_d_ficha_medica(self):
+        c = self.entrar("krizdent")
+        pid = raiz("insert into pacientes (clinica_id, nombre, fecha_nac) select min(id), 'Ficha Nueva', '1980-01-01' "
+                   "from clinicas returning id")[0][0]
+        ver = lambda ruta="": html.unescape(c.get(f"/pacientes/{pid}{ruta}").get_data(True))
+        fm = f"/pacientes/{pid}/ficha-medica"
+        self.assertIn("Falta llenar la ficha médica", ver())
+        self.post(c, fm + "/sigue-igual", (404,))
+        # «Sí» a las alergias sin decir a qué no se guarda.
+        self.post(c, fm, data={"tiene_alergias": "si", "alergias": " "})
+        self.assertEqual(raiz("select count(*) from fichas_medicas where paciente_id=%s", pid)[0][0], 0)
+        self.post(c, fm, data={"tiene_alergias": "si", "alergias": "Penicilina <b>", "anticoagulante": "si",
+                               "anticoagulante_detalle": "warfarina", "diabetes": "no", "diabetes_detalle": "no va",
+                               "rinon": "quizás", "toma_medicinas": "si", "medicinas": "Warfarina 5 mg\r\nOtra",
+                               "inventada": "si"})
+        datos = raiz("select datos from fichas_medicas where paciente_id=%s", pid)[0][0]
+        self.assertEqual(datos["respuestas"], {"anticoagulante": "si", "diabetes": "no"})
+        self.assertEqual(datos["detalles"], {"anticoagulante": "warfarina"})
+        ficha = c.get(f"/pacientes/{pid}").get_data(True)
+        self.assertIn("Alergia: Penicilina &lt;b&gt;", ficha)
+        self.assertIn("Toma medicinas para la sangre (warfarina)", ficha)
+        self.assertIn("Warfarina 5 mg, Otra", ficha)
+        # La receta conoce la alergia y el riesgo de sangrado.
+        receta = html.unescape(c.get(f"/recetas/nueva/{pid}").get_data(True))
+        self.assertIn("amoxicilina", receta)
+        self.assertIn("ketorolaco", receta)
+        # Presión: se rechaza lo imposible y se avisa lo alto.
+        for s, d in (("80", "120"), ("abc", "80"), ("999", "80"), ("٣٠٠", "80")):
+            self.post(c, fm + "/presion", data={"sistolica": s, "diastolica": d})
+        self.assertEqual(raiz("select count(*) from presiones where paciente_id=%s", pid)[0][0], 0)
+        self.post(c, fm + "/presion", data={"sistolica": "185", "diastolica": "95"})
+        self.assertIn("Presión muy alta: 185/95", ver())
+        raiz("update presiones set creado_en = now() - interval '200 days' where paciente_id=%s returning id", pid)
+        self.assertNotIn("Presión muy alta", ver())
+        # La agenda avisa solo a quien puede ver fichas.
+        raiz("insert into citas (clinica_id, paciente_id, fecha_hora) select min(id), %s, '2031-02-03 10:00-05' from clinicas returning id", pid)
+        for url in ("/citas/agenda?fecha=2031-02-03", "/citas/?desde=2031-02-03&hasta=2031-02-03"):
+            self.assertIn("Alergia: Penicilina", c.get(url).get_data(True))
+        modulos = raiz("select modulos from usuarios where usuario='asistente'")[0][0]
+        raiz("update usuarios set modulos = %s where usuario='asistente' returning id", json.dumps(["panel", "agenda"]))
+        try:
+            asistente = self.entrar("asistente")
+            self.assertNotIn("Alergia", asistente.get("/citas/agenda?fecha=2031-02-03").get_data(True))
+            self.assertNotEqual(asistente.get(fm).status_code, 200)
+        finally:
+            raiz("update usuarios set modulos = %s where usuario='asistente' returning id", json.dumps(modulos))
+        # Una ficha de hace un año pide confirmar; completa y confirmada, queda al día.
+        from services.preguntas_medicas import PREGUNTAS
+        self.post(c, fm, data={**dict.fromkeys(PREGUNTAS, "no"), "tiene_alergias": "no", "toma_medicinas": "no", "tiene_otras": "no"})
+        self.assertIn("Sin avisos médicos", ver())
+        self.assertIsNone(raiz("select alergias from pacientes where id=%s", pid)[0][0])
+        raiz("update fichas_medicas set actualizado_en = now() - interval '1 year' where paciente_id=%s returning id", pid)
+        self.assertIn("Todo sigue igual", ver())
+        self.post(c, fm + "/sigue-igual")
+        self.assertNotIn("Todo sigue igual", ver())
+        # A un niño no se le pregunta por embarazo, y su presión no se compara con la de un adulto.
+        raiz("update pacientes set tipo_paciente='nino', fecha_nac=current_date - 2500 where id=%s returning id", pid)
+        self.assertNotIn("embarazada", ver("/ficha-medica"))
+        self.post(c, fm + "/presion", data={"sistolica": "85", "diastolica": "55"})
+        self.assertNotIn("Presión baja", ver())
 
     def test_4_caja_y_pagos(self):
         from services.fechas import hoy

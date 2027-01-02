@@ -520,6 +520,27 @@ create table if not exists contactos (
 create index if not exists idx_contactos_paciente on contactos (paciente_id, creado_en desc);
 
 -- ---------------------------------------------------------------------
+-- 4k. FICHA MÉDICA
+-- ---------------------------------------------------------------------
+-- Una por paciente. Qué se pregunta está en services/ficha_medica.py; lo que
+-- decía antes de cada cambio queda en la bitácora. Las alergias siguen en pacientes.
+create table if not exists fichas_medicas (
+    id             bigserial primary key,
+    paciente_id    bigint not null unique references pacientes(id) on delete cascade,
+    datos          jsonb not null default '{}',
+    actualizado_en timestamptz not null default now()
+);
+create table if not exists presiones (
+    id          bigserial primary key,
+    paciente_id bigint not null references pacientes(id) on delete cascade,
+    sistolica   int not null check (sistolica between 50 and 280),
+    diastolica  int not null check (diastolica between 30 and 180),
+    pulso       int check (pulso between 30 and 250),
+    creado_en   timestamptz not null default now()
+);
+create index if not exists idx_presiones_paciente on presiones (paciente_id, id desc);
+
+-- ---------------------------------------------------------------------
 -- 4j. REGISTRO DE CAMBIOS
 -- ---------------------------------------------------------------------
 -- Lo escribe la propia base con un disparador: ninguna pantalla puede olvidarse
@@ -616,9 +637,9 @@ declare
     t      text;
     kriz   bigint;
     tablas text[] := array[
-        'cajas','citas','consentimientos','contactos','controles','gastos','historial','historial_imagenes',
+        'cajas','citas','consentimientos','contactos','controles','fichas_medicas','gastos','historial','historial_imagenes',
         'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
-        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','precios','productos_almacen',
+        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','precios','presiones','productos_almacen',
         'profesionales','recetas','trabajos_laboratorio','tratamientos'
     ];
 begin
@@ -658,9 +679,9 @@ declare
     t text;
 begin
     foreach t in array array[
-        'cajas','citas','consentimientos','contactos','controles','gastos','historial','historial_imagenes',
+        'cajas','citas','consentimientos','contactos','controles','fichas_medicas','gastos','historial','historial_imagenes',
         'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
-        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','precios','productos_almacen',
+        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','precios','presiones','productos_almacen',
         'profesionales','recetas','trabajos_laboratorio','tratamientos','usuarios'
     ] loop
         execute format('drop trigger if exists anotar on %I', t);
@@ -688,9 +709,9 @@ declare
     t text;
 begin
     foreach t in array array[
-        'cajas','citas','consentimientos','contactos','controles','gastos','historial','historial_imagenes',
+        'cajas','citas','consentimientos','contactos','controles','fichas_medicas','gastos','historial','historial_imagenes',
         'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
-        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','precios','productos_almacen',
+        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','precios','presiones','productos_almacen',
         'profesionales','recetas','trabajos_laboratorio','tratamientos'
     ] loop
         execute format('alter table %I enable row level security', t);

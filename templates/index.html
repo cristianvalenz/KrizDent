@@ -130,6 +130,7 @@
                   <a href="{{ url_for('pacientes.detalle', paciente_id=c.pacientes.id) }}">
                     {{ c.pacientes.nombre }}
                   </a>
+                  {% set m = medicos.get(c.paciente_id) %}{% if m %}{% include 'partials/_avisos_cita.html' %}{% endif %}
                 </td>
                 <td class="text-muted small">{{ c.motivo or '—' }}</td>
                 <td class="text-end">

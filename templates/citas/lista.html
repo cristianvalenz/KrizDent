@@ -78,6 +78,7 @@
                   {{ c.pacientes.nombre }}
                 </a>
                 <div class="small text-muted dato">{{ c.pacientes.telefono or '—' }}</div>
+                {% set m = medicos.get(c.paciente_id) %}{% if m %}{% include 'partials/_avisos_cita.html' %}{% endif %}
               </td>
               <td class="small">
                 {{ c.motivo or '—' }}

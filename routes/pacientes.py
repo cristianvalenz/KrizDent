@@ -20,6 +20,7 @@ from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
 from services.dientes import filas as filas_dentales
 from services.dientes import hallazgos, leer, visibles
 from services.documentos import TIPOS_DOCUMENTO, validar_documento
+from services.ficha_medica import resumen as resumen_medico
 from services.historial_pdf import generar_historial_pdf
 from services.auth import contiene, ins, puede, sel, upd
 from services.fechas import ahora
@@ -289,6 +290,7 @@ def detalle(paciente_id):
         version_alta=version_alta,
         periodontogramas=periodontogramas,
         controles=controles,
+        ficha=resumen_medico(paciente_id),
         plan_tratamiento=plan_tratamiento, filas_dentales=filas_dentales(paciente),
     )
 
@@ -317,7 +319,8 @@ def historial_pdf(paciente_id):
     )
 
     pdf = generar_historial_pdf(paciente, entradas, odontograma, odontograma_caras,
-                                periodontogramas[0] if periodontogramas else None)
+                                periodontogramas[0] if periodontogramas else None,
+                                resumen_medico(paciente_id))
 
     return Response(
         pdf,

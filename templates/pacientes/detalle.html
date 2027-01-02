@@ -33,11 +33,9 @@
   </div>
 </header>
 
+{% include 'partials/_antes_de_atender.html' %}
+
 <dl class="kd-datos-clave">
-  <div class="{{ 'alerta' if paciente.alergias }}">
-    <dt>Alergias</dt>
-    <dd>{{ paciente.alergias or 'Ninguna registrada' }}</dd>
-  </div>
   <div>
     <dt>Edad</dt>
     <dd>{{ paciente.fecha_nac | edad }}</dd>

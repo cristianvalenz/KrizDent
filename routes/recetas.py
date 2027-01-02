@@ -2,6 +2,7 @@
 
 from flask import Blueprint, Response, abort, jsonify, render_template, request, url_for
 
+from services.ficha_medica import reglas_receta, resumen
 from services.receta_pdf import generar_receta_pdf
 from services.fechas import hoy
 from services.auth import ins, sel
@@ -62,7 +63,9 @@ def nueva(paciente_id):
             "pdf_url": url_for("recetas.descargar", receta_id=creada["id"]),
         })
 
-    return render_template("recetas/formulario.html", paciente=paciente)
+    ficha = resumen(paciente_id)
+    return render_template("recetas/formulario.html", paciente=paciente, ficha=ficha,
+                           reglas=reglas_receta(paciente, ficha))
 
 
 @bp.route("/<int:receta_id>/pdf")

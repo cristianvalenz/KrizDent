@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, render_template
 
+from services.ficha_medica import resumenes
 from services.auth import puede, sel
 from services.constantes import CITAS_POR_VENIR, ESTADOS_CITA
 from services.fechas import hoy as hoy_lima
@@ -111,6 +112,8 @@ def index():
         .execute().data or []
     ) if puede("pacientes") else None
 
+    medicos = resumenes(c["paciente_id"] for c in citas_hoy) if puede("pacientes") else {}
+
     # Piezas con caries: la caries se marca por cara, y una pieza con varias
     # caras afectadas cuenta una sola vez.
     con_caries = (
@@ -148,7 +151,7 @@ def index():
     return render_template(
         "index.html",
         total_pacientes=total_pacientes,
-        citas_hoy=citas_hoy,
+        citas_hoy=citas_hoy, medicos=medicos,
         proximas=proximas, estados_cita=ESTADOS_CITA,
         pendientes_total=pendientes_total,
         ultimos_pacientes=ultimos_pacientes,

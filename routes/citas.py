@@ -8,8 +8,9 @@ from flask import (Blueprint, abort, flash, redirect, render_template, request,
 
 from services.agenda import armar_agenda, buscar_choques, leer_fecha, leer_inicio
 from services.constantes import CITAS_LIBERADAS, ESTADOS_CITA
+from services.ficha_medica import resumenes
 from services.fechas import ahora, hoy as hoy_lima
-from services.auth import dele, ins, sel, upd
+from services.auth import dele, ins, puede, sel, upd
 
 
 bp = Blueprint("citas", __name__, url_prefix="/citas")
@@ -49,7 +50,7 @@ def lista():
 
     return render_template(
         "citas/lista.html",
-        por_dia=por_dia,
+        por_dia=por_dia, medicos=_medicos(citas),
         total=len(citas),
         desde=desde,
         hasta=hasta,
@@ -84,7 +85,7 @@ def agenda():
         **armar_agenda(citas, dias), dias=dias, vista=vista, fecha=fecha, hoy=hoy, ahora=ahora(),
         anterior=(fecha - salto).isoformat(), siguiente=(fecha + salto).isoformat(),
         profesional_id=profesional_id, profesionales=_profesionales_activos(),
-        estados=ESTADOS_CITA, total=len(citas),
+        estados=ESTADOS_CITA, total=len(citas), medicos=_medicos(citas),
         sin_confirmar=sum(c["estado"] == "pendiente" for c in citas),
     )
 
@@ -206,6 +207,11 @@ def calendario():
 
 
 # --- Utilidades internas ---------------------------------------------------
+
+def _medicos(citas) -> dict:
+    """Los avisos médicos de quienes tienen cita, solo para quien puede ver fichas."""
+    return resumenes(c["paciente_id"] for c in citas) if puede("pacientes") else {}
+
 
 def _volver():
     """Regresa a la página de donde vino el clic, si es de este sistema."""

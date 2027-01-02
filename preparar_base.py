@@ -20,10 +20,12 @@ from urllib.parse import quote, unquote, urlsplit
 import psycopg
 from dotenv import dotenv_values
 from psycopg import sql
+from psycopg.types.json import Jsonb
 
 from services.constantes import MODULOS
 from services.entorno import RAIZ
 from services.fechas import hoy
+from services.preguntas_medicas import GRUPOS
 from services.precios_sugeridos import PRECIOS_SUGERIDOS
 from services.seguridad import clave_temporal
 
@@ -188,6 +190,28 @@ def cargar_controles_demo(con) -> None:
                     (hoy() + timedelta(days=dias), motivo, documento, NOMBRES_DEMO))
 
 
+def cargar_fichas_demo(con) -> None:
+    """Fichas médicas de prueba. No toca a quien ya tenga una."""
+    def ficha(medicinas=None, **si):
+        todas = {p[0]: "no" for _, lista in GRUPOS for p in lista}
+        return {"respuestas": {**todas, **dict.fromkeys(si, "si")}, "detalles": {k: v for k, v in si.items() if v},
+                "toma_medicinas": "si" if medicinas else "no", "medicinas": medicinas, "tiene_otras": "no",
+                "alergias_preguntadas": True}
+    fichas = {
+        "00000001": ficha(),
+        "00000003": ficha(embarazo="5 meses"),
+        "00000005": ficha("Warfarina 5 mg\nLosartán 50 mg\nMetformina 850 mg", anticoagulante="warfarina",
+                          presion_alta="", diabetes="tipo 2"),
+    }
+    for documento, datos in fichas.items():
+        con.execute("insert into fichas_medicas (clinica_id, paciente_id, datos) select clinica_id, id, %s from pacientes "
+                    "where documento = %s and nombre = any(%s) on conflict (paciente_id) do nothing",
+                    (Jsonb(datos), documento, NOMBRES_DEMO))
+    con.execute("insert into presiones (clinica_id, paciente_id, sistolica, diastolica, pulso) "
+                "select clinica_id, id, 148, 92, 78 from pacientes p where documento = '00000005' and nombre = any(%s) "
+                "and not exists (select 1 from presiones x where x.paciente_id = p.id)", (NOMBRES_DEMO,))
+
+
 def cargar_precios(con) -> None:
     """Precios sugeridos para empezar. No hace nada si el catálogo ya tiene algo."""
     if con.execute("select 1 from precios limit 1").fetchone():
@@ -235,6 +259,7 @@ def main() -> int:
                 cargar_demo(con)
                 cargar_recetas_demo(con)
                 cargar_controles_demo(con)
+                cargar_fichas_demo(con)
     except psycopg.OperationalError as e:
         print(f"No se pudo conectar a PostgreSQL: {e}")
         return 1

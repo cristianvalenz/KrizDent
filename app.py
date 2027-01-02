@@ -27,6 +27,7 @@ from routes.citas import bp as citas_bp                    # noqa: E402
 from routes.consentimientos import bp as consentimientos_bp  # noqa: E402
 from routes.dashboard import bp as dashboard_bp            # noqa: E402
 from routes.equipo import bp as equipo_bp                  # noqa: E402
+from routes.ficha_medica import bp as ficha_medica_bp      # noqa: E402
 from routes.finanzas import bp as finanzas_bp              # noqa: E402
 from routes.historial import bp as historial_bp            # noqa: E402
 from routes.laboratorio import bp as laboratorio_bp        # noqa: E402
@@ -91,6 +92,7 @@ def crear_app() -> Flask:
     app.register_blueprint(admin_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(pacientes_bp)
+    app.register_blueprint(ficha_medica_bp)
     app.register_blueprint(citas_bp)
     app.register_blueprint(historial_bp)
     app.register_blueprint(odont_bp)
