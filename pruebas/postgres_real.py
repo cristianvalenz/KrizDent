@@ -250,7 +250,7 @@ class Sistema(unittest.TestCase):
         pid = raiz("select id from pacientes where documento='00000002'")[0][0]
         pagina = c.get("/seguimiento/").get_data(True)
         self.assertIn("Revisión de profilaxis", pagina)
-        self.assertIn("https://api.whatsapp.com/send/?phone=51900000001&amp;text=Hola%20Mateo", pagina)
+        self.assertIn("https://web.whatsapp.com/send?phone=51900000001&amp;text=Hola%20Mateo", pagina)
         self.post(c, f"/seguimiento/contacto/{pid}/control")
         self.assertIn("Se le escribió", c.get("/seguimiento/").get_data(True))
         self.post(c, f"/pacientes/{pid}/editar", data={
@@ -345,7 +345,7 @@ class Sistema(unittest.TestCase):
         self.assertIn("%F0%9F%A6%B7", direccion)                      # el diente, en UTF-8
         texto = unquote(direccion)
         self.assertNotIn("Tacna", texto)
-        self.assertTrue(texto.startswith(f"https://api.whatsapp.com/send/?phone=51{telefono}&text=Hola, Diego 👋"), texto)
+        self.assertTrue(texto.startswith(f"https://web.whatsapp.com/send?phone=51{telefono}&text=Hola, Diego 👋"), texto)
         self.assertIn("✅ Resina <b>&: S/ 150\n", texto)
         self.assertRegex(texto, r"Fecha: \d\d/\d\d/\d{4}\n")
         for interno in ("180", "ebaja", "ugerido", "Pagado"):

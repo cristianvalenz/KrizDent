@@ -17,8 +17,9 @@ def numero(telefono: str):
 
 def enlace(telefono: str, mensaje: str):
     """
-    Va directo a api.whatsapp.com, el mismo servicio gratuito de wa.me: el
-    enlace corto redirige ahí y en el camino puede cambiar los emojis por «�».
+    Abre el chat directo en WhatsApp Web. En la PC no se pasa por wa.me ni por
+    api.whatsapp.com: esa página intermedia cambia los emojis por «�». En un
+    celular, base.html lo cambia por el enlace que abre la aplicación.
     """
     destino = numero(telefono)
-    return f"https://api.whatsapp.com/send/?phone={destino}&text={quote(mensaje, safe='')}" if destino else None
+    return f"https://web.whatsapp.com/send?phone={destino}&text={quote(mensaje, safe='')}" if destino else None

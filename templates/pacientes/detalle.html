@@ -418,7 +418,8 @@
               {% else %}
                 <button class="btn btn-outline-secondary btn-sm" type="button" data-enviar-whatsapp="{{ url_for('finanzas.presupuesto_whatsapp', paciente_id=paciente.id) }}"
                         data-celular="{{ 'si' if celular_valido }}">Mandar por WhatsApp</button>
-                <span class="small text-muted">{% if celular_valido %}Se abre el chat de {{ paciente.telefono }} con el resumen escrito. {% else %}Te pedirá el celular. {% endif %}Para mandar también el PDF,
+                <button class="btn btn-outline-secondary btn-sm" type="button" data-copiar="{{ mensaje_presupuesto }}">Copiar mensaje</button>
+                <span class="small text-muted">{% if celular_valido %}Se abre WhatsApp Web con el resumen escrito para {{ paciente.telefono }}. Si usas la aplicación, copia el mensaje y pégalo en el chat. {% else %}Te pedirá el celular. {% endif %}Para mandar también el PDF,
                   <a href="{{ url_for('finanzas.presupuesto_pdf', paciente_id=paciente.id, descargar=1) }}">descárgalo</a> y adjúntalo en el chat.</span>
               {% endif %}
             </div>
@@ -1016,6 +1017,22 @@
   document.querySelectorAll("[data-tratamiento-editar]").forEach(b =>
     b.addEventListener("click", () => abrirTratamiento("Editar tratamiento", b.dataset.tratamientoEditar, b.dataset)));
 
+  // Copia el mensaje tal cual, con sus íconos y saltos de línea.
+  document.querySelectorAll("[data-copiar]").forEach(b => b.addEventListener("click", async () => {
+    let listo = false;
+    try { await navigator.clipboard.writeText(b.dataset.copiar); listo = true; }
+    catch (e) {                      // sin permiso, o desde otra PC de la red sin https
+      const t = document.createElement("textarea");
+      t.value = b.dataset.copiar;
+      document.body.append(t);
+      t.select();
+      listo = document.execCommand("copy");
+      t.remove();
+    }
+    b.textContent = listo ? "Copiado" : "No se pudo copiar";
+    setTimeout(() => { b.textContent = "Copiar mensaje"; }, 2000);
+  }));
+
   // WhatsApp: si falta el celular se pide aquí mismo y queda en la ficha.
   (function () {
     const boton = document.querySelector("[data-enviar-whatsapp]");
@@ -1031,7 +1048,8 @@
         r = await (await fetch(boton.dataset.enviarWhatsapp, { method: "POST", body: datos })).json();
       } catch (e) { r = { error: "No se pudo conectar. Inténtalo otra vez." }; }
       if (r.enlace) {
-        if (pestana) { pestana.opener = null; pestana.location.href = r.enlace; } else location.href = r.enlace;
+        const url = enlaceWhatsapp(r.enlace);
+        if (pestana) { pestana.opener = null; pestana.location.href = url; } else location.href = url;
       } else if (pestana) pestana.close();
       return r.error;
     }

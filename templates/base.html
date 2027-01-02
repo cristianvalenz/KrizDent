@@ -240,6 +240,13 @@
     if (activa) activa.scrollIntoView({ block: "nearest", inline: "nearest" });
 })();
 
+// WhatsApp Web no funciona en el celular: ahí el enlace abre la aplicación.
+function enlaceWhatsapp(url) {
+    var celular = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    return celular ? url.replace("https://web.whatsapp.com/send?", "https://api.whatsapp.com/send/?") : url;
+}
+document.querySelectorAll('a[href^="https://web.whatsapp.com/send?"]').forEach(function (a) { a.href = enlaceWhatsapp(a.href); });
+
 // Formularios que piden un motivo antes de enviarse (anular pagos y gastos).
 document.addEventListener("submit", function (e) {
     var pregunta = e.target.dataset.pedirMotivo;

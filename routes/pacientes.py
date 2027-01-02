@@ -8,7 +8,7 @@ from flask import (Blueprint, Response, abort, flash, jsonify, redirect,
 from routes.precios import catalogo
 from services import constantes
 from services.precios_sugeridos import CATEGORIAS_PRECIO
-from services.presupuesto import precio_y_rebaja, resumen
+from services.presupuesto import mensaje_presupuesto, precio_y_rebaja, resumen
 from services.whatsapp import numero
 from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
                                   ESTADOS_LABORATORIO, ESTADOS_ORTODONCIA,
@@ -292,7 +292,7 @@ def detalle(paciente_id):
         arcadas=ARCADAS,
         tratamientos=tratamientos,
         pagos=pagos,
-        cuenta=cuenta, total_presupuestado=cuenta["total"], total_pagado=cuenta["pagado"],
+        mensaje_presupuesto=mensaje_presupuesto(paciente, cuenta), cuenta=cuenta, total_presupuestado=cuenta["total"], total_pagado=cuenta["pagado"],
         catalogo=catalogo(), categorias_precio=CATEGORIAS_PRECIO,
         celular_valido=bool(numero(paciente["telefono"])), saldo_pendiente=cuenta["saldo"], estados_cita=constantes.ESTADOS_CITA,
         estados_tratamiento=ESTADOS_TRATAMIENTO,
