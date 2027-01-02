@@ -26,6 +26,7 @@ from services.documentos import TIPOS_DOCUMENTO
 from services.fechas import ahora
 from services.filtros import edad as _texto_edad
 from services.filtros import fecha as _texto_fecha
+from services.dientes import filas
 from services.odontograma_pdf import dibujar_odontograma, leyenda_odontograma
 from services.periodontograma_pdf import (dibujar_periodontograma,
                                           indices_periodontograma,
@@ -157,8 +158,7 @@ def generar_historial_pdf(paciente: dict, entradas: list,
     # ---- Odontograma actual (arriba de todo) ---------------------------------
     story.append(Paragraph("Odontograma", ESTILOS["seccion"]))
     dibujo = dibujar_odontograma(
-        odontograma or {}, odontograma_caras or {},
-        paciente.get("tipo_paciente") or "adulto",
+        odontograma or {}, odontograma_caras or {}, filas(paciente),
     )
     # Se escala al ancho útil de la página. OJO: Drawing.scale() solo
     # transforma el contenido — hay que agrandar width/height a mano o

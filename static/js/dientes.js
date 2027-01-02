@@ -220,6 +220,10 @@ window.KDDientes = (function () {
         const S = `scale(${w} ${m.corona})`, R = `scale(${w} ${m.raiz})`, fijo = 'vector-effect="non-scaling-stroke"';
         let s = "";
 
+        if (d.estado === "sin_salir") {      // la corona espera dentro del hueso
+            return `<path d="${forma}" transform="translate(0 ${-m.corona * 1.25}) ${S}" fill="#FBF6EA" fill-opacity=".75" stroke="#8D9AA3" stroke-width="1.2" stroke-dasharray="4 3" ${fijo}/>`;
+        }
+
         if (ausente) {
             const linea = `fill="#F2F5F6" fill-opacity=".6" stroke="#9AA7AF" stroke-width="1" stroke-dasharray="4 3" ${fijo}`;
             return raices(fdi).map(r => `<path d="${r.forma}" transform="${R}" ${linea}/>`).join("") +
@@ -284,6 +288,9 @@ window.KDDientes = (function () {
         const forma = formaArriba(fdi), S = `scale(${w} ${h})`, fijo = 'vector-effect="non-scaling-stroke"', z = zonas(w, h);
         const ausente = d.estado === "ausente", resto = d.estado === "remanente_radicular", implante = d.estado === "implante";
         const corona = d.estado === "corona_buena" || d.estado === "corona_mala";
+        if (d.estado === "sin_salir") {
+            return `<path d="${forma}" transform="${S}" fill="#F7FAFB" stroke="#9AA7AF" stroke-width="1" stroke-dasharray="4 3" ${fijo}/>`;
+        }
         if (ausente) {
             return `<path d="${forma}" transform="${S}" fill="#F2F5F6" fill-opacity=".6" stroke="#9AA7AF" stroke-width="1" stroke-dasharray="4 3" ${fijo}/>` +
                 `<path d="M${-w * .6} ${-h * .6}L${w * .6} ${h * .6}M${w * .6} ${-h * .6}L${-w * .6} ${h * .6}" stroke="${AZUL}" stroke-width="7" stroke-linecap="round"/>`;

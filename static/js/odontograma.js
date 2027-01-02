@@ -18,13 +18,6 @@
     const ABAJO = { orto: ALTO - 24, cuello: ALTO - 235, caras: ALTO - 412, numero: ALTO - 480, signo: -1 };
     const SEPARACION = 7, LINEA_MEDIA = 16, MARGEN = 42, ANCHO_MINIMO = 1150;
 
-    // Como se ve la boca de frente: la derecha del paciente queda a la izquierda.
-    const PIEZAS = {
-        adulto: [[18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28],
-                 [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]],
-        nino: [[55, 54, 53, 52, 51, 61, 62, 63, 64, 65],
-               [85, 84, 83, 82, 81, 71, 72, 73, 74, 75]],
-    };
     const SVG_NS = "http://www.w3.org/2000/svg";
     const K = window.KDDientes;
 
@@ -130,7 +123,6 @@
         if (!contenedor) return;   // la página actual no tiene odontograma
 
         const pacienteId = contenedor.dataset.pacienteId;
-        const esNino = contenedor.dataset.tipoPaciente === "nino";
         const estados = JSON.parse(contenedor.dataset.estados || "{}");
         const caras = JSON.parse(contenedor.dataset.caras || "{}");
         const colores = JSON.parse(contenedor.dataset.colores || "{}");
@@ -139,22 +131,25 @@
         const coloresOrto = JSON.parse(contenedor.dataset.estadosOrto || "{}");
         const aviso = document.getElementById("odontograma-aviso");
 
-        const [filaSuperior, filaInferior] = PIEZAS[esNino ? "nino" : "adulto"];
-        FILA_SUPERIOR_ACTUAL = filaSuperior;
-        FILA_INFERIOR_ACTUAL = filaInferior;
+        // Las filas vienen del servidor; en una dentición mixta cambian al marcar.
+        let piezas = JSON.parse(contenedor.dataset.filas);
+        const svg = crear("svg", { role: "group", "aria-label": "Odontograma del paciente" });
+        contenedor.appendChild(svg);
+        // Por pieza: los datos, lo que se dibuja y dónde está.
+        const datos = {};
+        let capas = {}, mapaPiezas = {};
 
-        const filas = [[repartir(filaSuperior), ARRIBA], [repartir(filaInferior), ABAJO]];
+        function construir() {
+        FILA_SUPERIOR_ACTUAL = piezas.superior;
+        FILA_INFERIOR_ACTUAL = piezas.inferior;
+        const filas = [[repartir(piezas.superior), ARRIBA], [repartir(piezas.inferior), ABAJO]];
         const ancho = Math.max(ANCHO_MINIMO, filas[0][0].ancho + 2 * MARGEN, filas[1][0].ancho + 2 * MARGEN);
-        const svg = crear("svg", {
-            viewBox: `0 0 ${ancho} ${ALTO}`,
-            role: "group",
-            "aria-label": "Odontograma del paciente",
-        });
+        svg.setAttribute("viewBox", `0 0 ${ancho} ${ALTO}`);
         svg.innerHTML = K.definiciones();
         svg.appendChild(crear("path", { class: "kd-eje-central", d: `M${ancho / 2} 8V${ALTO - 8}M${MARGEN / 2} ${ALTO / 2 - 1}H${ancho - MARGEN / 2}` }));
 
-        // Por pieza: los datos, lo que se dibuja y dónde está.
-        const datos = {}, capas = {}, mapaPiezas = {};
+        capas = {};
+        mapaPiezas = {};
         filas.forEach(function ([fila, nivel]) {
             const corrido = (ancho - fila.ancho) / 2;
             fila.lugares.forEach(function (p) {
@@ -167,7 +162,7 @@
                 capas[p.fdi] = { frente, arriba };
                 mapaPiezas[p.fdi] = { cx: p.x, esSuperior: nivel === ARRIBA };
                 const info = estados[p.fdi] || {};
-                datos[p.fdi] = { estado: info.estado || "sano", perno: !!info.perno,
+                if (!datos[p.fdi]) datos[p.fdi] = { estado: info.estado || "sano", perno: !!info.perno,
                                  endodoncia: info.endodoncia || "", caras: Object.assign({}, caras[p.fdi]) };
             });
             svg.appendChild(crear("path", {
@@ -186,18 +181,25 @@
                 pintar(p.fdi);
             });
         });
-        contenedor.appendChild(svg);
+        redibujarOrtodoncia();
+        }
 
         function redibujarOrtodoncia() {
             const capaVieja = svg.querySelector("#capa-ortodoncia");
             if (capaVieja) capaVieja.remove();
             dibujarOrtodoncia(svg, ortodoncia, mapaPiezas, coloresOrto);
         }
-        redibujarOrtodoncia();
+        construir();
 
         // --- Pintado ---------------------------------------------------
         function pintar(fdi) {
             const d = datos[fdi], { g, frente, arriba } = capas[fdi];
+            if (piezas.sin_salir.includes(Number(fdi))) {
+                frente.innerHTML = K.frente(fdi, { estado: "sin_salir" });
+                arriba.innerHTML = K.arriba(fdi, { estado: "sin_salir" });
+                g.setAttribute("aria-label", `Pieza ${fdi}: todavía no sale`);
+                return;
+            }
             // Antes se podía marcar caries u obturado en la pieza entera.
             const entera = d.estado === "caries" || d.estado === "obturado";
             const vista = { estado: d.estado, perno: d.perno, endodoncia: d.endodoncia,
@@ -275,8 +277,34 @@
                 .catch(() => deshacer("No se pudo guardar. Revisa la conexión."));
         }
 
+        /** Dentición mixta: el de leche pasa a permanente, y al revés. */
+        function recambiar(fdi) {
+            const salio = fdi >= 51 || piezas.sin_salir.includes(fdi);
+            fetch(`/odontograma/${pacienteId}/recambio`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ pieza: fdi, salio }),
+            })
+                .then(r => r.json())
+                .then(function (data) {
+                    if (!data.ok) return mostrarAviso(data.error || "No se pudo guardar", true);
+                    piezas = data.filas;
+                    construir();
+                    const n = fdi >= 51 ? fdi - 40 : fdi;
+                    mostrarAviso(salio ? `Ya salió la pieza ${n}`
+                        : n % 10 > 5 ? `La pieza ${n} todavía no sale` : `Vuelve el diente de leche ${n + 40}`);
+                    if (selectArcada) selectArcada.dispatchEvent(new Event("change"));
+                })
+                .catch(() => mostrarAviso("No se pudo guardar. Revisa la conexión.", true));
+        }
+
         function aplicar(fdi, cara) {
             const d = datos[fdi], nombre = (colores[pincel] || {}).etiqueta;
+            if (nivelPincel === "recambio") return recambiar(fdi);
+            if (piezas.sin_salir.includes(fdi)) {
+                mostrarAviso(`La pieza ${fdi} todavía no sale. Si ya salió, márcala con «Cambiar diente».`, true);
+                return;
+            }
             if (nivelPincel === "cara") {
                 if (d.estado !== "sano") {
                     mostrarAviso(`La pieza ${fdi} está marcada como «${colores[d.estado].etiqueta}». Márcala como sana para pintar una cara.`, true);
@@ -399,14 +427,14 @@
         const btnReiniciar = document.getElementById("odontograma-reiniciar");
         if (btnReiniciar) {
             btnReiniciar.addEventListener("click", function () {
-                const total = filaSuperior.length + filaInferior.length;
+                const total = piezas.superior.length + piezas.inferior.length;
                 if (!confirm(`Se marcarán las ${total} piezas como sanas. ¿Continuar?`)) return;
                 fetch(`/odontograma/${pacienteId}/reiniciar`, { method: "POST" })
                     .then(function (r) { return r.json(); })
                     .then(function () {
                         Object.keys(datos).forEach(function (fdi) {
                             datos[fdi] = { estado: "sano", perno: false, endodoncia: "", caras: {} };
-                            pintar(Number(fdi));
+                            if (capas[fdi]) pintar(Number(fdi));
                         });
                         if (elegida) verPieza(elegida);
                         mostrarAviso("Odontograma reiniciado");
@@ -453,17 +481,17 @@
         if (selectTipo && selectDesde && selectHasta && selectArcada) {
             // "Desde"/"Hasta" solo muestran las piezas de la arcada elegida arriba.
             function poblarPiezasPorArcada() {
-                const piezas = selectArcada.value === "superior" ? filaSuperior : filaInferior;
+                const opciones = selectArcada.value === "superior" ? piezas.superior : piezas.inferior;
                 const anteriorDesde = selectDesde.value;
                 const anteriorHasta = selectHasta.value;
                 selectDesde.innerHTML = "";
                 selectHasta.innerHTML = "";
-                piezas.forEach(function (fdi) {
+                opciones.forEach(function (fdi) {
                     selectDesde.appendChild(new Option(fdi, fdi));
                     selectHasta.appendChild(new Option(fdi, fdi));
                 });
-                if (piezas.includes(Number(anteriorDesde))) selectDesde.value = anteriorDesde;
-                if (piezas.includes(Number(anteriorHasta))) selectHasta.value = anteriorHasta;
+                if (opciones.includes(Number(anteriorDesde))) selectDesde.value = anteriorDesde;
+                if (opciones.includes(Number(anteriorHasta))) selectHasta.value = anteriorHasta;
             }
             selectArcada.addEventListener("change", poblarPiezasPorArcada);
             poblarPiezasPorArcada();

@@ -17,9 +17,9 @@ from flask import Blueprint, abort, jsonify, request
 from services.constantes import (ARCADAS, CARAS_PIEZA, ENDODONCIA, ESTADOS_CARA,
                                   ESTADOS_ORTODONCIA, ESTADOS_PIEZA,
                                   ESTADOS_TRATAMIENTO, TIPOS_ORTODONCIA)
-from services.dientes import hallazgos, historia, leer
+from services.dientes import filas, hallazgos, historia, leer, permanentes
 from services.fechas import hoy
-from services.auth import dele, ins, sel, ups
+from services.auth import dele, ins, sel, upd, ups
 
 
 bp = Blueprint("odontograma", __name__, url_prefix="/odontograma")
@@ -138,6 +138,30 @@ def guardar_endodoncia(paciente_id):
          "estado": existente[0]["estado"] if existente else "sano"},
         on_conflict="paciente_id,pieza").execute()
     return jsonify({"ok": True, "pieza": pieza, "endodoncia": valor})
+
+
+@bp.route("/<int:paciente_id>/recambio", methods=["POST"])
+def guardar_recambio(paciente_id):
+    """
+    Dentición mixta: dice si en un lugar ya salió el permanente.
+    Body JSON: {"pieza": 55 o 15, "salio": true}. Devuelve las filas nuevas.
+    """
+    datos = request.get_json(silent=True) or {}
+    pieza, salio = datos.get("pieza"), datos.get("salio")
+    if pieza not in PIEZAS_VALIDAS or pieza < 51 and pieza % 10 == 8 or not isinstance(salio, bool):
+        return jsonify({"ok": False, "error": "Pieza inválida."}), 400
+    paciente = sel("pacientes", "*").eq("id", paciente_id).limit(1).execute().data
+    if not paciente:
+        abort(404)
+    paciente = paciente[0]
+    if paciente["tipo_paciente"] != "mixta":
+        return jsonify({"ok": False, "error": "El paciente no está en recambio."}), 400
+
+    permanente = pieza - 40 if pieza >= 51 else pieza
+    lista = {*permanentes(paciente)} - {permanente} | ({permanente} if salio else set())
+    paciente["permanentes"] = sorted(lista)
+    upd("pacientes", {"permanentes": paciente["permanentes"]}).eq("id", paciente_id).execute()
+    return jsonify({"ok": True, "filas": filas(paciente)})
 
 
 @bp.route("/<int:paciente_id>/caras", methods=["GET"])

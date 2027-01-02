@@ -10,11 +10,6 @@ from reportlab.lib import colors
 
 from services.constantes import ESTADOS_CARA, ESTADOS_PIEZA
 
-FILA_SUPERIOR_ADULTO = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28]
-FILA_INFERIOR_ADULTO = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]
-FILA_SUPERIOR_NINO = [55, 54, 53, 52, 51, 61, 62, 63, 64, 65]
-FILA_INFERIOR_NINO = [85, 84, 83, 82, 81, 71, 72, 73, 74, 75]
-
 RADIO = 8            # mitad del lado del cuadro de cada pieza
 SEPARACION = 3
 MARGEN_IZQ = 6
@@ -53,6 +48,13 @@ def _poligonos_caras(cx, cy, lado, fdi):
     if fdi // 10 in (1, 4, 5, 8):        # lado derecho del paciente
         caras["mesial"], caras["distal"] = caras["distal"], caras["mesial"]
     return caras
+
+
+def _agregar_sin_salir(grupo, fdi, cx, cy, es_superior):
+    grupo.add(Rect(cx - RADIO, cy - RADIO, 2 * RADIO, 2 * RADIO, fillColor=None,
+                   strokeColor=_color("#A9BAC4"), strokeWidth=0.7, strokeDashArray=[2, 2]))
+    grupo.add(String(cx, cy + (NUM_OFFSET if es_superior else -NUM_OFFSET) - 2.2, str(fdi), fontName="Helvetica",
+                     fontSize=5.4, fillColor=_color("#A9BAC4"), textAnchor="middle"))
 
 
 def _agregar_pieza(grupo, fdi, cx, cy, es_superior, estado_pieza, caras_pieza, con_perno, endodoncia=""):
@@ -98,16 +100,15 @@ def _agregar_pieza(grupo, fdi, cx, cy, es_superior, estado_pieza, caras_pieza, c
                      fillColor=_color("#5C6D79"), textAnchor="middle"))
 
 
-def dibujar_odontograma(estados: dict, caras: dict, tipo_paciente: str) -> Drawing:
+def dibujar_odontograma(estados: dict, caras: dict, filas: dict) -> Drawing:
     """
     estados: {"11": {"estado": "caries", "perno": False}, ...} — igual formato
              que se le pasa al JS en la ficha del paciente.
     caras:   {"11": {"oclusal": "caries", ...}, ...}
+    filas:   las piezas a dibujar (services/dientes.py)
     """
-    es_nino = tipo_paciente == "nino"
-    fila_sup = FILA_SUPERIOR_NINO if es_nino else FILA_SUPERIOR_ADULTO
-    fila_inf = FILA_INFERIOR_NINO if es_nino else FILA_INFERIOR_ADULTO
-    por_hemiarco = 5 if es_nino else 8
+    fila_sup, fila_inf = filas["superior"], filas["inferior"]
+    por_hemiarco = len(fila_sup) // 2
 
     ancho = _centro_x(len(fila_sup) - 1, por_hemiarco) + MARGEN_IZQ + RADIO
     alto = Y_SUPERIOR + RADIO + NUM_OFFSET + 6
@@ -122,6 +123,9 @@ def dibujar_odontograma(estados: dict, caras: dict, tipo_paciente: str) -> Drawi
 
     for i, fdi in enumerate(fila_sup):
         cx = _centro_x(i, por_hemiarco)
+        if fdi in filas["sin_salir"]:
+            _agregar_sin_salir(grupo, fdi, cx, Y_SUPERIOR, True)
+            continue
         info = estados.get(str(fdi), {})
         _agregar_pieza(grupo, fdi, cx, Y_SUPERIOR, True,
                        info.get("estado", "sano"), caras.get(str(fdi), {}), info.get("perno", False),
@@ -129,6 +133,9 @@ def dibujar_odontograma(estados: dict, caras: dict, tipo_paciente: str) -> Drawi
 
     for i, fdi in enumerate(fila_inf):
         cx = _centro_x(i, por_hemiarco)
+        if fdi in filas["sin_salir"]:
+            _agregar_sin_salir(grupo, fdi, cx, Y_INFERIOR, False)
+            continue
         info = estados.get(str(fdi), {})
         _agregar_pieza(grupo, fdi, cx, Y_INFERIOR, False,
                        info.get("estado", "sano"), caras.get(str(fdi), {}), info.get("perno", False),

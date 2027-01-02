@@ -233,6 +233,7 @@ class Pruebas(unittest.TestCase):
         envios = [
             ("/odontograma/20", {"json": {"pieza": 11, "estado": "ausente"}}),
             ("/odontograma/20/endodoncia", {"json": {"pieza": 11, "endodoncia": "hecha"}}),
+            ("/odontograma/20/recambio", {"json": {"pieza": 55, "salio": True}}),
             ("/odontograma/20/cara", {"json": {"pieza": 11, "cara": "oclusal", "estado": "caries"}}),
             ("/historial/20/nueva", {"data": {"diagnostico": "x"}}),
             ("/historial/1/editar", {"data": {"paciente_id": "20", "diagnostico": "x"}}),

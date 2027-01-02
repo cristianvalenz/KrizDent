@@ -102,7 +102,7 @@ create table if not exists pacientes (
     alergias      text,                        -- texto libre: "Penicilina, látex"
     activo        boolean not null default true, -- baja lógica: nunca borramos historial clínico
     -- 'nino' = dentición temporal (20 piezas, FDI 51-85); 'adulto' = dentición
-    -- permanente (32 piezas, FDI 11-48). Define qué odontograma se dibuja.
+    -- permanente (32 piezas, FDI 11-48); 'mixta' = en pleno recambio. Define qué odontograma se dibuja.
     tipo_paciente text not null default 'adulto'
                   check (tipo_paciente in ('nino', 'adulto')),
     -- Tipo de mordida aproximado (clasificación de Angle + variantes clínicas comunes).
@@ -112,6 +112,13 @@ create table if not exists pacientes (
                                       'borde_a_borde', 'sobremordida', 'resalte')),
     creado_en     timestamptz not null default now()
 );
+
+alter table pacientes drop constraint if exists pacientes_tipo_paciente_check;
+alter table pacientes add constraint pacientes_tipo_paciente_check
+    check (tipo_paciente in ('nino', 'mixta', 'adulto'));
+-- Dentición mixta: lista de piezas permanentes que ya salieron, p. ej. [16, 11].
+-- Vacío (null) = nadie lo marcó todavía y se estima por la edad.
+alter table pacientes add column if not exists permanentes jsonb;
 
 -- ---------------------------------------------------------------------
 -- 2. CITAS

@@ -145,7 +145,7 @@
               Odontograma
               <span class="text-muted fw-normal small">
                 · notación FDI ·
-                {{ '20 piezas temporales' if paciente.tipo_paciente == 'nino' else '32 piezas permanentes' }}
+                {{ {'nino': '20 dientes de leche', 'mixta': 'dientes de leche y permanentes'}.get(paciente.tipo_paciente, '32 piezas permanentes') }}
               </span>
             </span>
             <div class="d-flex align-items-center gap-3">
@@ -194,6 +194,9 @@
                         title="Abre el panel del diente: estado, tratamientos y cambios.">
                   <span data-muestra="{}"></span>Ver diente
                 </button>
+                {% if paciente.tipo_paciente == 'mixta' %}
+                  {{ pincel("recambio", "recambio", "Cambiar diente", {"estado": "sin_salir"}, "Cambia un diente de leche por el permanente. Otro clic lo devuelve.") }}
+                {% endif %}
               </div>
 
               <div class="kd-pincel-grupo">
@@ -228,13 +231,21 @@
             <div class="kd-odontograma"
                  id="odontograma"
                  data-paciente-id="{{ paciente.id }}"
-                 data-tipo-paciente="{{ paciente.tipo_paciente or 'adulto' }}"
+                 data-filas='{{ filas_dentales | tojson }}'
                  data-estados='{{ odontograma | tojson }}'
                  data-caras='{{ odontograma_caras | tojson }}'
                  data-colores='{{ colores_odontograma | tojson }}'
                  data-nombres-cara='{{ caras_pieza | tojson }}'
                  data-ortodoncia='{{ ortodoncia | tojson }}'
                  data-estados-orto='{{ estados_ortodoncia | tojson }}'></div>
+
+            {% if paciente.tipo_paciente == 'mixta' %}
+              <p class="kd-pista mt-2 mb-0">
+                {% if paciente.permanentes is none %}Los dientes que ya cambiaron están estimados por la edad: revísalos.{% endif %}
+                Con «Cambiar diente», un clic pone el permanente o devuelve el de leche. Si el de leche se cayó y el
+                permanente todavía no sale, márcalo como «Ausente». Las piezas punteadas todavía no salen.
+              </p>
+            {% endif %}
 
             <div class="kd-panel-diente" id="panel-diente" aria-live="polite">
               <p class="kd-pista mb-0">Haz clic en un diente para ver su estado, sus tratamientos y sus cambios.</p>

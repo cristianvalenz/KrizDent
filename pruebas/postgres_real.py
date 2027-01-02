@@ -150,6 +150,20 @@ class Sistema(unittest.TestCase):
         self.assertEqual(diente["hallazgos"][1]["precio"], 420)
         self.assertEqual([h["texto"] for h in diente["historia"]],
                          ["Endodoncia por hacer", "Obturado (mesial)", "Caries (mesial)"])
+        # Dentición mixta: se estima por la edad hasta que alguien marca un diente.
+        raiz("update pacientes set tipo_paciente='mixta', fecha_nac=current_date - interval '8 years 1 month' "
+             "where id=%s returning id" % pid)
+        cambio = lambda pieza, salio, esperado=200: self.post(
+            c, f"/odontograma/{pid}/recambio", esperado=(esperado,), json={"pieza": pieza, "salio": salio}).get_json()
+        filas = cambio(55, True)["filas"]
+        self.assertEqual(filas["superior"], [17, 16, 15, 54, 53, 12, 11, 21, 22, 63, 64, 65, 26, 27])
+        self.assertEqual(filas["sin_salir"], [17, 27, 37, 47])
+        self.assertEqual(cambio(15, False)["filas"]["superior"][2], 55)
+        cambio(18, True, 400)
+        self.assertIn("estado", c.get(f"/pacientes/{pid}").get_data(as_text=True))
+        self.assertEqual(c.get(f"/pacientes/{pid}/historial/pdf").status_code, 200)
+        raiz("update pacientes set tipo_paciente='adulto' where id=%s returning id" % pid)
+        cambio(55, True, 400)
         self.post(c, f"/pacientes/{pid}/mordida", esperado=(200,), json={"mordida": "clase_i"})
         self.post(c, f"/recetas/nueva/{pid}", data={"contenido": "Ibuprofeno", "odontologo_nombre": "Dra."})
         self.post(c, f"/periodontograma/pacientes/{pid}/nuevo", data={"notas": "n"})

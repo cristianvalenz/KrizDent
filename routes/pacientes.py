@@ -15,7 +15,8 @@ from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
                                   ESTADOS_PIEZA, ESTADOS_TRATAMIENTO,
                                   METODOS_PAGO, TIPOS_MORDIDA, TIPOS_ORTODONCIA,
                                   TIPOS_PACIENTE)
-from services.dientes import hallazgos, leer
+from services.dientes import filas as filas_dentales
+from services.dientes import hallazgos, leer, visibles
 from services.documentos import TIPOS_DOCUMENTO, validar_documento
 from services.historial_pdf import generar_historial_pdf
 from services.auth import contiene, ins, sel, upd
@@ -246,7 +247,7 @@ def detalle(paciente_id):
     # estar a nivel de pieza completa (ausente, corona…) o solo en una cara
     # (caries, obturado…) — hay que mirar las dos tablas.
     precios = catalogo()
-    plan_tratamiento = hallazgos(odontograma, odontograma_caras, [p for g in precios.values() for p in g])
+    plan_tratamiento = hallazgos(visibles(paciente, odontograma), visibles(paciente, odontograma_caras), [p for g in precios.values() for p in g])
 
     return render_template(
         "pacientes/detalle.html",
@@ -281,7 +282,7 @@ def detalle(paciente_id):
         version_alta=version_alta,
         periodontogramas=periodontogramas,
         controles=controles,
-        plan_tratamiento=plan_tratamiento,
+        plan_tratamiento=plan_tratamiento, filas_dentales=filas_dentales(paciente),
     )
 
 

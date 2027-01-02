@@ -94,8 +94,10 @@ PERNO_COLOR = "#16232E"
 # Tipo de paciente: define qué dentición se dibuja en el odontograma.
 # "nino" = dentición temporal/decidua (20 piezas, FDI 51-85, sin premolares).
 # "adulto" = dentición permanente (32 piezas, FDI 11-48).
+# "mixta" = de 6 a 12 años, más o menos: unos ya cambiaron y otros no.
 TIPOS_PACIENTE = {
     "adulto": "Adulto (dentición permanente — 32 piezas)",
+    "mixta":  "Niño en recambio (dientes de leche y permanentes)",
     "nino":   "Niño (dentición temporal — 20 piezas)",
 }
 

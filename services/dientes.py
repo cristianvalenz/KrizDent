@@ -1,10 +1,10 @@
 """Lo que se sabe de cada diente: su estado, lo que falta tratar y su historia."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from services.auth import sel
 from services.constantes import CARAS_PIEZA, ENDODONCIA, ESTADOS_CARA, ESTADOS_PIEZA
-from services.fechas import LIMA
+from services.fechas import LIMA, hoy
 
 # Hallazgos que piden un tratamiento, y cuál del catálogo se sugiere. Lo demás
 # (obturado, corona en buen estado, implante) ya está hecho.
@@ -15,6 +15,60 @@ SUGERENCIA = {
     "remanente_radicular": "Extracción simple",
     "ausente": "Implante dental",
 }
+
+
+# Edad a la que suele salir cada permanente (por último dígito FDI). Es solo el
+# punto de partida de la dentición mixta: lo corrige quien atiende.
+SALE_A_LOS = {"superior": {1: 7, 2: 8, 3: 11, 4: 10, 5: 11, 6: 6, 7: 12},
+              "inferior": {1: 6, 2: 7, 3: 10, 4: 10, 5: 11, 6: 6, 7: 12}}
+EDAD_SUPUESTA = 8       # sin fecha de nacimiento
+
+
+def _edad(paciente: dict) -> int:
+    try:
+        nacio = date.fromisoformat(str(paciente.get("fecha_nac"))[:10])
+    except ValueError:
+        return EDAD_SUPUESTA
+    return hoy().year - nacio.year - ((hoy().month, hoy().day) < (nacio.month, nacio.day))
+
+
+def permanentes(paciente: dict) -> list:
+    """Las permanentes que ya salieron en una dentición mixta."""
+    if paciente.get("permanentes") is not None:
+        return paciente["permanentes"]
+    edad = _edad(paciente)
+    return [c * 10 + n for c in (1, 2, 3, 4)
+            for n, sale in SALE_A_LOS["superior" if c < 3 else "inferior"].items() if edad >= sale]
+
+
+def filas(paciente: dict) -> dict:
+    """
+    Qué piezas se dibujan, de izquierda a derecha de la pantalla:
+    {"superior": [...], "inferior": [...], "sin_salir": [...]}
+    """
+    tipo = paciente.get("tipo_paciente") or "adulto"
+    salidas = set(permanentes(paciente)) if tipo == "mixta" else set()
+
+    def cuadrante(c: int) -> list:          # de la línea media hacia atrás
+        if tipo == "nino":
+            return [(c + 4) * 10 + n for n in range(1, 6)]
+        if tipo == "adulto":
+            return [c * 10 + n for n in range(1, 9)]
+        return [p if n > 5 or p in salidas else p + 40
+                for n, p in ((n, c * 10 + n) for n in range(1, 8))]
+
+    return {"superior": cuadrante(1)[::-1] + cuadrante(2),
+            "inferior": cuadrante(4)[::-1] + cuadrante(3),
+            "sin_salir": [c * 10 + n for c in (1, 2, 3, 4) for n in (6, 7)
+                          if tipo == "mixta" and c * 10 + n not in salidas]}
+
+
+def visibles(paciente: dict, datos: dict) -> dict:
+    """Solo las piezas que el paciente tiene hoy: lo de un diente de leche que ya
+    cambió se conserva, pero no cuenta como pendiente."""
+    f = filas(paciente)
+    hoy_tiene = {str(p) for p in (*f["superior"], *f["inferior"]) if p not in f["sin_salir"]}
+    return {p: d for p, d in datos.items() if p in hoy_tiene}
 
 
 def leer(paciente_id) -> tuple:
