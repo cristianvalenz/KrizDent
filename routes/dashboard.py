@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, render_template
 
 from services.auth import puede, sel
+from services.constantes import CITAS_POR_VENIR, ESTADOS_CITA
 from services.fechas import hoy as hoy_lima
 
 
@@ -91,7 +92,7 @@ def index():
         sel("citas", "*, pacientes(id, nombre)")
         .gte("fecha_hora", fin_hoy.isoformat())
         .lt("fecha_hora", fin_semana.isoformat())
-        .eq("estado", "pendiente")
+        .in_("estado", list(CITAS_POR_VENIR))
         .order("fecha_hora")
         .limit(8)
         .execute().data or []
@@ -99,7 +100,7 @@ def index():
 
     pendientes_total = (
         sel("citas", "id", count="exact")
-        .eq("estado", "pendiente")
+        .in_("estado", list(CITAS_POR_VENIR))
         .gte("fecha_hora", inicio_hoy.isoformat())
         .limit(0).execute().count or 0
     )
@@ -148,7 +149,7 @@ def index():
         "index.html",
         total_pacientes=total_pacientes,
         citas_hoy=citas_hoy,
-        proximas=proximas,
+        proximas=proximas, estados_cita=ESTADOS_CITA,
         pendientes_total=pendientes_total,
         ultimos_pacientes=ultimos_pacientes,
         piezas_con_caries=piezas_con_caries,

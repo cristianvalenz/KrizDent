@@ -23,6 +23,18 @@ iniciar.bat
 La configuración queda en `.env.local`, que tiene prioridad sobre `.env`. Para
 volver a Supabase, cámbiale el nombre a `.env.local`.
 
+### Copias de seguridad
+
+`iniciar.bat` guarda una copia al día en `respaldos\`, con la base y los archivos,
+y conserva las últimas 30. Para hacer una en el momento o comprobar que sirve:
+
+```bat
+.venv\Scripts\python respaldar.py
+.venv\Scripts\python respaldar.py --probar respaldos\NOMBRE.zip
+```
+
+Las copias llevan datos de pacientes: guarda también una en un disco externo.
+
 Para publicar en un servidor se usa el mismo código: define `DATABASE_URL`,
 `SECRET_KEY` y `CARPETA_ARCHIVOS` en el servicio contratado.
 
@@ -105,6 +117,21 @@ python -m unittest discover -s pruebas
 ```
 
 Usan una base simulada en memoria: no tocan Supabase ni leen tu `.env`.
+Con PostgreSQL, `python pruebas/postgres_real.py` crea una base aparte y la borra
+al terminar (necesita `PGPASSWORD`).
+
+---
+
+## Módulos
+
+- **Agenda:** día y semana por horas, mes y lista. Avisa si dos citas se cruzan.
+- **Pacientes:** ficha, odontograma, periodontograma, ortodoncia, historial,
+  consentimientos, recetas y controles.
+- **Caja:** apertura y cierre, ingresos, gastos y recibos en PDF. Lo cobrado se
+  anula con un motivo, no se borra.
+- **Seguimiento:** a quién escribir hoy, con un botón gratuito que abre WhatsApp.
+- **Actividad:** quién cambió qué y cuándo. Solo la ve el titular.
+- **Almacén, presupuestos, reportes y equipo.**
 
 ---
 
@@ -117,11 +144,15 @@ KrizDent/
 ├── .env.example                Plantilla de variables de entorno
 ├── schema.sql                  Tablas y permisos por clínica
 ├── preparar_base.py            Crea la base de datos en PostgreSQL
+├── respaldar.py                Copias de seguridad
 ├── pruebas/                    Pruebas automáticas
 ├── routes/
 │   ├── dashboard.py            Panel con cifras del día
 │   ├── pacientes.py            ABM de pacientes + ficha
 │   ├── citas.py                Agenda y cambio de estado
+│   ├── caja.py                 Caja del día, gastos y cierre
+│   ├── seguimiento.py          Recordatorios y controles
+│   ├── actividad.py            Registro de cambios
 │   ├── historial.py            Entradas clínicas y subida de imágenes
 │   └── odontograma.py          API JSON que consume el diagrama
 ├── services/

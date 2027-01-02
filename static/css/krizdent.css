@@ -366,7 +366,10 @@ a:hover { color: var(--kd-clinico-alt); }
 }
 .kd-estado::first-letter { text-transform: uppercase; }
 .estado-pendiente  { background: var(--kd-fondo-espera); color: var(--kd-texto-espera); }
+.estado-confirmada { background: var(--kd-clinico-suave); color: var(--kd-clinico); }
+.estado-en_atencion { background: var(--kd-clinico); color: #fff; }
 .estado-completada { background: var(--kd-fondo-ok); color: var(--kd-verde); }
+.estado-no_asistio { background: var(--kd-apagado); color: var(--kd-texto-2); }
 .estado-cancelada  { background: var(--kd-fondo-alerta); color: var(--kd-lesion); }
 
 /* ---------- Formularios ---------- */
@@ -413,7 +416,7 @@ a:hover { color: var(--kd-clinico-alt); }
     overflow-x: auto;      /* en móvil se desplaza en horizontal, no se deforma */
     padding: 6px 0;
 }
-.kd-odontograma svg { display: block; min-width: 660px; margin: 0 auto; }
+.kd-odontograma svg { display: block; min-width: 660px; max-width: 1040px; margin: 0 auto; }
 
 /* Fondo tenue de cada arcada, detrás de todo el diagrama */
 .kd-banda-arcada { fill: var(--kd-papel-2); }
@@ -455,16 +458,14 @@ a:hover { color: var(--kd-clinico-alt); }
 }
 .diente.marcado .numero-pieza { fill: var(--kd-papel-texto); font-weight: 600; }
 
-/* Silueta anatómica decorativa: solo referencia visual, no es clickeable.
-   Refleja el mismo estado que el cuadro de caras (ver data-pieza en el JS). */
-.diente-silueta .silueta-corona,
-.diente-silueta .silueta-raiz {
-    fill: #FFFFFF;
-    stroke: #9FB2BE;
-    stroke-width: 1.1;
-    stroke-linejoin: round;
-    transition: fill .12s, stroke .12s, opacity .12s;
-}
+/* Silueta anatómica: solo referencia visual, no es clickeable. Refleja el
+   mismo estado que el cuadro de caras (ver data-pieza en el JS). */
+.diente-silueta path { stroke-linejoin: round; stroke-linecap: round; transition: fill .12s, opacity .12s; }
+.silueta-corona { fill: url(#kd-esmalte); stroke: #A8977A; stroke-width: 1.1; }
+.silueta-raiz { fill: url(#kd-raiz); stroke: #B39F78; stroke-width: 1; }
+.silueta-relieve { fill: none; stroke: #CDBE9E; stroke-width: .9; }
+.silueta-mancha { fill: none; stroke: none; }
+.diente-silueta:not([data-estado="sano"]) .silueta-mancha { display: none; }
 
 /* Ausente: no queda nada de la pieza — corona y raíz se apagan por igual. */
 .diente-silueta[data-estado="ausente"] .silueta-corona,
@@ -490,10 +491,12 @@ a:hover { color: var(--kd-clinico-alt); }
 
 /* Corona (prótesis fija): se resalta el contorno sobre la corona anatómica. */
 .diente-silueta[data-estado="corona_buena"] .silueta-corona {
+    fill: #CFE6DD;
     stroke: #2E8B6E;
     stroke-width: 1.6;
 }
 .diente-silueta[data-estado="corona_mala"] .silueta-corona {
+    fill: #F7DFC4;
     stroke: #E08E3C;
     stroke-width: 1.6;
 }
@@ -803,7 +806,32 @@ a:hover { color: var(--kd-clinico-alt); }
 }
 .kd-dia-cita.estado-pendiente  { background: var(--kd-fondo-espera); color: var(--kd-texto-espera); }
 .kd-dia-cita.estado-completada { background: var(--kd-fondo-ok); color: var(--kd-verde); }
+.kd-dia-cita.estado-confirmada { background: var(--kd-clinico-suave); color: var(--kd-clinico); }
+.kd-dia-cita.estado-en_atencion { background: var(--kd-clinico); color: #fff; }
+.kd-dia-cita.estado-no_asistio { background: var(--kd-apagado); color: var(--kd-texto-2); text-decoration: line-through; }
 .kd-dia-cita.estado-cancelada  { background: var(--kd-fondo-alerta); color: var(--kd-lesion); text-decoration: line-through; }
+
+/* Agenda por horas: cada media hora mide --media y las citas se colocan encima */
+.kd-agenda { --media: 38px; overflow-x: auto; }
+.kd-agenda-rejilla { display: grid; grid-template-columns: 52px repeat(var(--dias), minmax(112px, 1fr)); min-width: min-content; }
+.kd-agenda-dia { padding: 8px; text-align: center; text-decoration: none; color: var(--kd-texto-2); font-size: .82rem; border-bottom: 1px solid var(--kd-mineral); border-left: 1px solid var(--kd-linea-suave); }
+.kd-agenda-dia b { display: block; font-size: 1.05rem; font-weight: 600; color: var(--kd-texto); }
+.kd-agenda-dia.es-hoy, .kd-agenda-dia.es-hoy b { color: var(--kd-clinico); }
+.kd-agenda-dia.es-hoy { box-shadow: inset 0 -2px var(--kd-clinico); }
+.kd-agenda-horas { position: sticky; left: 0; z-index: 4; background: var(--kd-esmalte); }
+.kd-agenda-horas span { display: block; height: calc(var(--media) * 2); padding: 2px 8px 0 0; text-align: right; font-size: .74rem; color: var(--kd-texto-2); }
+.kd-agenda-columna { position: relative; border-left: 1px solid var(--kd-linea-suave); }
+.kd-agenda-hueco { display: block; height: var(--media); border-bottom: 1px dotted var(--kd-linea-suave); font-size: .74rem; padding: 4px 8px; color: transparent; text-decoration: none; }
+.kd-agenda-hueco:nth-child(even) { border-bottom: 1px solid var(--kd-mineral); }
+.kd-agenda-hueco:hover, .kd-agenda-hueco:focus-visible { background: var(--kd-clinico-suave); color: var(--kd-clinico); }
+.kd-agenda-cita { position: absolute; display: flex; flex-direction: column; justify-content: flex-start; z-index: 2; overflow: hidden; padding: 2px 7px; text-align: left; font-size: .76rem; line-height: 1.3; border: 1px solid var(--kd-esmalte); border-left: 3px solid currentColor; border-radius: 4px; }
+.modal .btn-primary:disabled { background: var(--kd-clinico); border-color: var(--kd-clinico); opacity: 1; }
+.kd-agenda-cita b { display: block; flex: none; max-width: 100%; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kd-agenda-cita:hover, .kd-agenda-cita:focus-visible { z-index: 3; outline: 2px solid var(--kd-clinico); }
+.kd-agenda-cita.estado-cancelada b, .kd-agenda-cita.estado-no_asistio b { text-decoration: line-through; }
+.kd-agenda-ahora { position: absolute; left: 0; right: 0; z-index: 3; border-top: 2px solid var(--kd-lesion); pointer-events: none; }
+.kd-cruce { border: 1px solid var(--kd-texto-espera); background: var(--kd-fondo-espera); color: var(--kd-texto-espera); border-radius: 6px; padding: 12px 14px; margin-bottom: 16px; }
+.kd-cruce ul { margin: 6px 0 8px; padding-left: 18px; }
 
 .kd-guardado {
     font-size: .78rem;

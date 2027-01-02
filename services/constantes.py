@@ -38,10 +38,16 @@ TIPOS_MOVIMIENTO = {
 
 # --- Citas -----------------------------------------------------------------
 ESTADOS_CITA = {
-    "pendiente":  {"etiqueta": "Pendiente",  "clase": "estado-pendiente"},
-    "completada": {"etiqueta": "Completada", "clase": "estado-completada"},
-    "cancelada":  {"etiqueta": "Cancelada",  "clase": "estado-cancelada"},
+    "pendiente":   {"etiqueta": "Pendiente",   "clase": "estado-pendiente"},
+    "confirmada":  {"etiqueta": "Confirmada",  "clase": "estado-confirmada"},
+    "en_atencion": {"etiqueta": "En atención", "clase": "estado-en_atencion"},
+    "completada":  {"etiqueta": "Completada",  "clase": "estado-completada"},
+    "no_asistio":  {"etiqueta": "No asistió",  "clase": "estado-no_asistio"},
+    "cancelada":   {"etiqueta": "Cancelada",   "clase": "estado-cancelada"},
 }
+# Las que todavía van a ocurrir, y las que ya no ocupan su hora en la agenda.
+CITAS_POR_VENIR = ("pendiente", "confirmada")
+CITAS_LIBERADAS = ("cancelada", "no_asistio")
 
 # --- Odontograma -----------------------------------------------------------
 # El color de cada estado sigue la convención clínica del odontograma:

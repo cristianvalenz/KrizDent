@@ -18,28 +18,26 @@
     // -----------------------------------------------------------------
     // 1. LAYOUT — ajusta aquí el tamaño y la posición del diagrama
     // -----------------------------------------------------------------
+    // La arcada inferior es el reflejo exacto de la superior.
+    const ALTURA = 326;
     const LAYOUT = {
-        radioDiente: 15,      // mitad del lado del cuadro clickeable de cada pieza
-        separacion: 7,        // espacio horizontal entre piezas
-        margenIzq: 28,        // margen izquierdo del diagrama
-        altoDiente: 26,        // alto de la corona (silueta anatómica, decorativa)
-        anchoDiente: 28,       // ancho de la silueta anatómica
-        altoRaiz: 34,          // alto de la raíz: más larga que la corona, como en la realidad
+        radioDiente: 15,       // mitad del lado del cuadro clickeable de cada pieza
+        separacion: 7,         // espacio horizontal entre piezas
+        margenIzq: 28,         // margen izquierdo del diagrama
         separacionArcadas: 16, // espacio extra entre el hemiarco derecho e izquierdo
-        // De afuera hacia la línea media: [línea de ortodoncia] → raíz → corona
-        // → espacio → cuadro de caras → espacio → número.
-        // filaSuperiorY / filaInferiorY son el centro del cuadro (clickeable).
-        ortoSuperiorY: 22,      // altura de la línea/zigzag de ortodoncia superior
-        raizSuperiorY: 34,      // Y donde empieza (arriba) la raíz superior
-        dienteSuperiorY: 68,    // Y donde empieza (arriba) la corona superior
-        filaSuperiorY: 112,
-        numeroSuperiorY: 140,   // baseline del número, entre el cuadro y la línea media
-        filaInferiorY: 184,
-        numeroInferiorY: 162,
-        dienteInferiorY: 202,   // Y donde empieza (arriba) la corona inferior
-        raizInferiorY: 228,     // Y donde empieza (arriba) la raíz inferior
-        ortoInferiorY: 274,     // altura de la línea/zigzag de ortodoncia inferior
-        alturaTotal: 296,
+        anchoDiente: 34,       // ancho del molar más grande; el resto es proporcional
+        altoDiente: 30,        // alto de la corona
+        altoRaiz: 46,          // alto de la raíz más larga (canino)
+        // De afuera hacia la línea media: [ortodoncia] → raíz → corona → cuadro → número.
+        ortoSuperiorY: 23,
+        cuelloSuperiorY: 78,   // donde la corona se une a la raíz
+        filaSuperiorY: 128,    // centro del cuadro clickeable
+        numeroSuperiorY: 156,  // baseline del número
+        cuelloInferiorY: ALTURA - 78,
+        filaInferiorY: ALTURA - 128,
+        numeroInferiorY: ALTURA - 148,
+        ortoInferiorY: ALTURA - 23,
+        alturaTotal: ALTURA,
     };
 
     // Orden de las piezas tal como se ven en un odontograma frente al paciente.
@@ -72,87 +70,123 @@
         return cuadrante === 1 || cuadrante === 2 || cuadrante === 5 || cuadrante === 6;
     }
 
+    // Ancho de cada corona respecto de la más ancha: un incisivo inferior mide
+    // la mitad que un primer molar. Índice: último dígito FDI.
+    const ANCHO_SUPERIOR = [0, .84, .68, .78, .74, .72, 1, .96, .86];
+    const ANCHO_INFERIOR = [0, .56, .60, .72, .74, .76, 1.04, 1, .94];
+    const ANCHO_TEMPORAL = [0, .72, .62, .74, .88, 1];
+    // Largo de la raíz, también relativo.
+    const LARGO_RAIZ = [0, .84, .82, 1, .88, .88, .86, .82, .70];
+
+    function anchoPieza(fdi) {
+        const n = fdi % 10;
+        if (fdi >= 51) return ANCHO_TEMPORAL[n];
+        return (esSuperiorFDI(fdi) ? ANCHO_SUPERIOR : ANCHO_INFERIOR)[n];
+    }
+
+    /** Mesial mira siempre a la línea media: a la derecha del dibujo en los
+     *  cuadrantes 1, 4, 5 y 8, y a la izquierda en los demás. */
+    function mesialALaDerecha(fdi) {
+        return [1, 4, 5, 8].includes(Math.floor(fdi / 10));
+    }
+
     /**
-     * Silueta anatómica decorativa (sin interacción): vista proximal de la
-     * corona, con el cuello arriba y la cara oclusal/incisal abajo, pegada al
-     * cuadro de caras. Cada tipo de pieza lleva su propio perfil de cúspides —
-     * un molar no se ve igual que un incisivo.
+     * Silueta vestibular de la pieza (referencia visual, sin interacción).
+     * Se describe en unidades propias: x de -1 (mesial) a 1 (distal); y de 0
+     * (cuello) a 1 (borde), y de 0 a -1 hacia el ápice. Después se escala y se
+     * espeja según el cuadrante, así cada forma se define una sola vez.
      */
-    function pathSilueta(tipo, x, y, w, h) {
+    function formaCorona(fdi) {
+        const tipo = tipoDePieza(fdi), n = fdi % 10, sup = esSuperiorFDI(fdi);
         if (tipo === "incisivo") {
-            const c = w * 0.20, r = 3;
-            return `M ${x + c} ${y}
-                    L ${x + w - c} ${y}
-                    Q ${x + w} ${y + h * 0.55} ${x + w - 1.5} ${y + h - r}
-                    Q ${x + w - 1.5} ${y + h} ${x + w - r - 1.5} ${y + h}
-                    L ${x + r + 1.5} ${y + h}
-                    Q ${x + 1.5} ${y + h} ${x + 1.5} ${y + h - r}
-                    Q ${x} ${y + h * 0.55} ${x + c} ${y} Z`;
+            return sup
+                ? "M-.66 0C-.8 .24-1 .5-.98 .84Q-.97 1-.8 1L.66 .99Q.97 .96 .98 .72C1 .48 .8 .22 .66 0C.4 -.16-.4 -.16-.66 0Z"
+                : "M-.6 0C-.72 .25-.98 .55-.97 .9Q-.96 1-.84 1L.8 1Q.96 1 .97 .88C.98 .55 .72 .25 .6 0C.35 -.14-.35 -.14-.6 0Z";
         }
         if (tipo === "canino") {
-            const c = w * 0.20;
-            return `M ${x + c} ${y}
-                    L ${x + w - c} ${y}
-                    Q ${x + w} ${y + h * 0.5} ${x + w - 2} ${y + h * 0.66}
-                    L ${x + w / 2} ${y + h}
-                    L ${x + 2} ${y + h * 0.66}
-                    Q ${x} ${y + h * 0.5} ${x + c} ${y} Z`;
+            return "M-.64 0C-.8 .18-1 .4-.95 .64C-.78 .8-.42 .95-.1 1Q0 1.02 .1 .98C.45 .88 .78 .72 .96 .54C1 .36 .8 .16 .64 0C.4 -.18-.4 -.18-.64 0Z";
         }
         if (tipo === "premolar") {
-            // Dos cúspides con un surco central entre ellas.
-            const c = w * 0.17;
-            return `M ${x + c} ${y}
-                    L ${x + w - c} ${y}
-                    Q ${x + w} ${y + h * 0.5} ${x + w - 2} ${y + h * 0.70}
-                    L ${x + w * 0.74} ${y + h}
-                    Q ${x + w * 0.5} ${y + h * 0.80} ${x + w * 0.26} ${y + h}
-                    L ${x + 2} ${y + h * 0.70}
-                    Q ${x} ${y + h * 0.5} ${x + c} ${y} Z`;
+            return "M-.68 0C-.86 .18-1 .4-.95 .7C-.8 .84-.38 .96-.08 1Q.02 1.01 .1 .99C.42 .94 .8 .82 .95 .68C1 .4 .86 .18 .68 0C.4 -.13-.4 -.13-.68 0Z";
         }
-        // Molar: más ancho, más cuadrado y con dos cúspides marcadas.
-        const c = w * 0.10;
-        return `M ${x + c} ${y}
-                L ${x + w - c} ${y}
-                Q ${x + w} ${y + h * 0.28} ${x + w} ${y + h * 0.66}
-                L ${x + w * 0.78} ${y + h}
-                Q ${x + w * 0.5} ${y + h * 0.80} ${x + w * 0.22} ${y + h}
-                L ${x} ${y + h * 0.66}
-                Q ${x} ${y + h * 0.28} ${x + c} ${y} Z`;
+        // Molares: dos cúspides vestibulares; el primero inferior tiene tres.
+        return !sup && (n === 6 || fdi >= 80 && n === 5 || fdi >= 70 && fdi < 80 && n === 5)
+            ? "M-.8 0C-.94 .2-1.02 .5-.95 .8C-.86 .97-.66 1-.52 .97C-.42 .94-.36 .87-.3 .86C-.2 .9-.08 1 .08 .98C.24 .97 .34 .86 .42 .85C.54 .9 .68 .95 .8 .9C.94 .84 1.02 .5 .95 .3C.92 .18 .86 .1 .8 0C.5 -.1 .2 -.05 0 .03C-.2 -.05-.5 -.1-.8 0Z"
+            : "M-.8 0C-.94 .2-1.02 .5-.95 .8C-.86 .98-.62 1.02-.44 .98C-.24 .94-.12 .85-.02 .84C.1 .87 .24 .98 .44 .97C.68 .96 .88 .9 .94 .74C1.02 .5 .92 .2 .8 0C.5 -.1 .2 -.05 0 .03C-.2 -.05-.5 -.1-.8 0Z";
     }
 
-    /** Una raíz cónica de ápice redondeado, con la base apoyada en el cuello. */
-    function pathRaizUnica(cx, yApice, yBase, ancho, desvio) {
-        const b = ancho / 2;
-        const ap = cx + desvio;                 // el ápice se abre hacia afuera
-        const codo = yApice + (yBase - yApice) * 0.38;
-        return `M ${cx - b} ${yBase}
-                Q ${cx - b} ${codo} ${ap - 1.3} ${yApice + 1}
-                Q ${ap} ${yApice - 1} ${ap + 1.3} ${yApice + 1}
-                Q ${cx + b} ${codo} ${cx + b} ${yBase} Z`;
+    /** Surcos y relieves: lo que hace que se lea como esmalte y no como un ícono. */
+    function relieves(fdi) {
+        const tipo = tipoDePieza(fdi), sup = esSuperiorFDI(fdi), n = fdi % 10;
+        if (tipo === "incisivo") return ["M-.3 .94C-.34 .75-.33 .6-.26 .42", "M.3 .94C.34 .75 .32 .6 .26 .42"];
+        if (tipo === "canino") return ["M-.02 .9C-.08 .65-.06 .4 0 .2"];
+        if (tipo === "premolar") return ["M0 .9C-.05 .68-.04 .48 0 .3"];
+        return !sup && n === 6
+            ? ["M-.3 .86C-.28 .7-.3 .58-.27 .44", "M.42 .85C.4 .7 .42 .6 .39 .5"]
+            : ["M-.02 .84C0 .68-.04 .55-.01 .4"];
     }
 
-    /**
-     * Raíces de la pieza, decorativas: los molares superiores llevan 3 y los
-     * inferiores 2 (como en la anatomía real); el resto, una sola. Devuelve
-     * una lista de paths porque cada raíz se dibuja por separado.
-     */
-    function pathsRaices(tipo, fdi, x, y, w, h) {
-        const yBase = y + h;
+    /** Una raíz: de x0 a x1 en el cuello, con el ápice en ax y una leve curva. */
+    function raiz(x0, x1, ax, largo) {
+        const l = -largo, g = .1;
+        return `M${x0} .08C${x0} ${l * .35} ${ax - g * 2} ${l * .7} ${ax - g} ${l * .95}` +
+               `Q${ax} ${l * 1.03} ${ax + g} ${l * .95}C${ax + g * 1.8} ${l * .68} ${x1} ${l * .35} ${x1} .08Z`;
+    }
+
+    /** Lista de raíces, de atrás hacia adelante. */
+    function formaRaices(fdi) {
+        const tipo = tipoDePieza(fdi), n = fdi % 10, sup = esSuperiorFDI(fdi);
+        const l = fdi >= 51 ? .8 : LARGO_RAIZ[n];
         if (tipo === "molar") {
-            if (esSuperiorFDI(fdi)) {
-                // 3 raíces: las dos vestibulares algo más cortas que la palatina.
-                return [
-                    pathRaizUnica(x + w * 0.23, y + 5, yBase, w * 0.21, -2.5),
-                    pathRaizUnica(x + w * 0.50, y, yBase, w * 0.21, 0),
-                    pathRaizUnica(x + w * 0.77, y + 5, yBase, w * 0.21, 2.5),
-                ];
-            }
-            return [
-                pathRaizUnica(x + w * 0.30, y + 2, yBase, w * 0.25, -2.5),
-                pathRaizUnica(x + w * 0.70, y + 2, yBase, w * 0.25, 2.5),
-            ];
+            const abre = n === 8 ? .6 : 1;      // la cordal suele tener las raíces juntas
+            return sup
+                ? [raiz(-.34, .34, 0, l * 1.06),
+                   raiz(-.76, -.08, -.5 * abre, l * .92),
+                   raiz(.08, .76, .62 * abre, l * .88)]
+                : [raiz(-.76, .02, -.42 * abre, l), raiz(-.02, .76, .6 * abre, l * .95)];
         }
-        return [pathRaizUnica(x + w * 0.5, y, yBase, w * 0.30, 0)];
+        if (fdi === 14 || fdi === 24) return [raiz(-.1, .62, .36, l * .94), raiz(-.62, .22, -.22, l)];
+        return [raiz(-.6, .6, .1, l)];
+    }
+
+    /** Dónde se ve cada cara en la silueta, para reflejar caries y obturaciones. */
+    const MANCHA = {
+        vestibular: "M-.26 .5C-.3 .36-.1 .3 .06 .33C.26 .36 .32 .5 .22 .6C.1 .72-.2 .7-.26 .5Z",
+        oclusal: "M-.4 .88C-.3 .74-.1 .72 .04 .74C.24 .74 .38 .8 .4 .9C.2 .97-.2 .98-.4 .88Z",
+        mesial: "M-.93 .56C-.8 .44-.62 .48-.6 .6C-.58 .74-.74 .84-.93 .76Z",
+        distal: "M.93 .5C.8 .4 .62 .46 .6 .58C.58 .72 .74 .8 .93 .7Z",
+    };
+
+    function definirDegradados(svg) {
+        const defs = crear("defs", {});
+        [["kd-esmalte", [["0", "#EBDDBF"], [".35", "#F8F1E1"], ["1", "#FFFEFB"]]],
+         ["kd-raiz", [["0", "#D9C398"], ["1", "#EBDDBD"]]]].forEach(function ([id, tonos]) {
+            const d = crear("linearGradient", { id: id, x1: 0, y1: 0, x2: 0, y2: 1 });
+            tonos.forEach(function ([donde, color]) { d.appendChild(crear("stop", { offset: donde, "stop-color": color })); });
+            defs.appendChild(d);
+        });
+        svg.appendChild(defs);
+    }
+
+    function dibujarSilueta(fdi, cx, yCuello) {
+        const sup = esSuperiorFDI(fdi);
+        const g = crear("g", {
+            class: "diente-silueta", "data-pieza": fdi, "data-estado": "sano", "pointer-events": "none",
+        });
+        const medio = LAYOUT.anchoDiente / 2 * anchoPieza(fdi) * (mesialALaDerecha(fdi) ? -1 : 1);
+        const haciaBorde = sup ? 1 : -1;
+        const trazo = { "vector-effect": "non-scaling-stroke" };
+        const raices = crear("g", { transform: `translate(${cx} ${yCuello}) scale(${medio} ${haciaBorde * LAYOUT.altoRaiz})` });
+        formaRaices(fdi).forEach(function (d) { raices.appendChild(crear("path", { class: "silueta-raiz", d: d, ...trazo })); });
+        const corona = crear("g", { transform: `translate(${cx} ${yCuello}) scale(${medio} ${haciaBorde * LAYOUT.altoDiente})` });
+        corona.appendChild(crear("path", { class: "silueta-corona", d: formaCorona(fdi), ...trazo }));
+        relieves(fdi).forEach(function (d) { corona.appendChild(crear("path", { class: "silueta-relieve", d: d, ...trazo })); });
+        Object.entries(MANCHA).forEach(function ([cara, d]) {
+            corona.appendChild(crear("path", { class: "silueta-mancha", "data-cara-silueta": cara, d: d }));
+        });
+        g.appendChild(raices);
+        g.appendChild(corona);
+        return g;
     }
 
     function crear(tag, atributos) {
@@ -175,8 +209,9 @@
      * Devuelve los 5 polígonos de las caras de una pieza: un cuadrado dividido
      * por una cruz en un centro (oclusal/incisal) y 4 triángulos (vestibular,
      * lingual, mesial, distal) — la notación clásica de un odontograma clínico.
+     * Vestibular queda hacia afuera de la boca y mesial hacia la línea media.
      */
-    function poligonosCaras(cx, cy, L) {
+    function poligonosCaras(cx, cy, L, fdi) {
         const h = L / 2;
         const li = L * 0.21; // medio lado del cuadrado interior (oclusal)
         const p = function (x, y) { return `${x},${y}`; };
@@ -186,13 +221,20 @@
         const iTL = [cx - li, cy - li], iTR = [cx + li, cy - li];
         const iBL = [cx - li, cy + li], iBR = [cx + li, cy + li];
 
-        return {
+        const poligonos = {
             vestibular: [TL, TR, iTR, iTL].map(function (pt) { return p(pt[0], pt[1]); }).join(" "),
             lingual: [BL, BR, iBR, iBL].map(function (pt) { return p(pt[0], pt[1]); }).join(" "),
             mesial: [TL, BL, iBL, iTL].map(function (pt) { return p(pt[0], pt[1]); }).join(" "),
             distal: [TR, BR, iBR, iTR].map(function (pt) { return p(pt[0], pt[1]); }).join(" "),
             oclusal: [iTL, iTR, iBR, iBL].map(function (pt) { return p(pt[0], pt[1]); }).join(" "),
         };
+        if (!esSuperiorFDI(fdi)) {
+            [poligonos.vestibular, poligonos.lingual] = [poligonos.lingual, poligonos.vestibular];
+        }
+        if (mesialALaDerecha(fdi)) {
+            [poligonos.mesial, poligonos.distal] = [poligonos.distal, poligonos.mesial];
+        }
+        return poligonos;
     }
 
     // -----------------------------------------------------------------
@@ -200,16 +242,14 @@
     //    número FDI → cuadro de caras clickeable → silueta anatómica (referencia).
     // -----------------------------------------------------------------
     function dibujarFila(svg, piezas, esSuperior, porHemiarco, nombresCara) {
-        const { radioDiente: mitadCaja, altoDiente: h, anchoDiente: w, altoRaiz: hr } = LAYOUT;
+        const mitadCaja = LAYOUT.radioDiente;
         const yCentro = esSuperior ? LAYOUT.filaSuperiorY : LAYOUT.filaInferiorY;
         const yNumero = esSuperior ? LAYOUT.numeroSuperiorY : LAYOUT.numeroInferiorY;
-        const yDiente = esSuperior ? LAYOUT.dienteSuperiorY : LAYOUT.dienteInferiorY;
-        const yRaiz = esSuperior ? LAYOUT.raizSuperiorY : LAYOUT.raizInferiorY;
+        const yCuello = esSuperior ? LAYOUT.cuelloSuperiorY : LAYOUT.cuelloInferiorY;
         const L = mitadCaja * 2;
 
         piezas.forEach(function (fdi, i) {
             const cx = centroX(i, porHemiarco);
-            const tipo = tipoDePieza(fdi);
 
             // La silueta va DENTRO del grupo de la pieza para que el diagrama se
             // lea como un solo diente: al pasar el mouse se resaltan juntos.
@@ -223,34 +263,7 @@
                 "aria-label": `Pieza ${fdi}, estado sano`,
             });
 
-            // --- Silueta anatómica decorativa (corona + raíz, no interactiva) ---
-            // Cada caja se espeja sobre sí misma para la arcada inferior, de modo
-            // que la cara oclusal siempre quede pegada al cuadro de caras.
-            const grupoSilueta = crear("g", {
-                class: "diente-silueta",
-                "data-pieza": fdi,
-                "data-estado": "sano",
-                "pointer-events": "none",
-            });
-
-            const cajaRaiz = crear("g", esSuperior
-                ? {}
-                : { transform: `translate(0 ${2 * yRaiz + hr}) scale(1 -1)` });
-            pathsRaices(tipo, fdi, cx - w / 2, yRaiz, w, hr).forEach(function (d) {
-                cajaRaiz.appendChild(crear("path", { class: "silueta-raiz", d: d }));
-            });
-            grupoSilueta.appendChild(cajaRaiz);
-
-            const cajaCorona = crear("g", esSuperior
-                ? {}
-                : { transform: `translate(0 ${2 * yDiente + h}) scale(1 -1)` });
-            cajaCorona.appendChild(crear("path", {
-                class: "silueta-corona",
-                d: pathSilueta(tipo, cx - w / 2, yDiente, w, h),
-            }));
-            grupoSilueta.appendChild(cajaCorona);
-
-            g.appendChild(grupoSilueta);
+            g.appendChild(dibujarSilueta(fdi, cx, yCuello));
 
             // --- Cuadro de caras clickeable -------------------------------
             g.appendChild(crear("rect", {
@@ -259,7 +272,7 @@
                 rx: 2,
             }));
 
-            const caras = poligonosCaras(cx, yCentro, L);
+            const caras = poligonosCaras(cx, yCentro, L, fdi);
             Object.entries(caras).forEach(function ([nombre, puntos]) {
                 const poligono = crear("polygon", {
                     class: "cara-diente",
@@ -319,7 +332,7 @@
 
         // Fondo tenue por arcada: separa visualmente maxilar de mandíbula sin
         // meter ruido; los cuadrantes quedan definidos por la línea media.
-        [[6, yMedio - 7], [yMedio + 7, alturaTotal - 6]].forEach(function (par) {
+        [[17, yMedio - 7], [yMedio + 7, alturaTotal - 17]].forEach(function (par) {
             svg.appendChild(crear("rect", {
                 class: "kd-banda-arcada",
                 x: izquierda - 8, y: par[0],
@@ -452,6 +465,7 @@
             "aria-label": "Odontograma del paciente",
         });
 
+        definirDegradados(svg);
         dibujarEjes(svg, totalPiezas, porHemiarco, filaSuperior, filaInferior);
         dibujarFila(svg, filaSuperior, true, porHemiarco, nombresCara);
         dibujarFila(svg, filaInferior, false, porHemiarco, nombresCara);
@@ -506,6 +520,8 @@
             const poligono = g.querySelector(`.cara-diente[data-cara="${cara}"]`);
             if (!poligono) return;
             poligono.dataset.estado = estado;
+            const mancha = g.querySelector(`[data-cara-silueta="${cara}"]`);
+            if (mancha) mancha.style.fill = estado === "sano" ? "none" : (colores[estado] || {}).color || "none";
             // Si la pieza está marcada como ausente/corona, ese color manda
             // visualmente; el cambio de cara igual se guarda por debajo.
             if (g.dataset.estado === "sano") {

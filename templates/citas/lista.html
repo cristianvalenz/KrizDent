@@ -8,7 +8,7 @@
     <h1>Agenda</h1>
   </div>
   <div class="d-flex gap-2">
-    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('citas.calendario') }}">Ver calendario</a>
+    {% set vista = 'lista' %}{% include 'citas/_vistas.html' %}
     <a class="btn btn-primary btn-sm" href="{{ url_for('citas.nueva') }}">Agendar cita</a>
   </div>
 </div>
@@ -38,7 +38,7 @@
       <select class="form-select form-select-sm" id="profesional_id" name="profesional_id">
         <option value="">Todos</option>
         {% for p in profesionales %}
-          <option value="{{ p.id }}" {{ 'selected' if profesional_id == p.id | string }}>{{ p.nombre }}</option>
+          <option value="{{ p.id }}" {{ 'selected' if profesional_id == p.id }}>{{ p.nombre }}</option>
         {% endfor %}
       </select>
     </div>
@@ -62,7 +62,7 @@
               <th>Paciente</th>
               <th>Motivo</th>
               <th style="width:120px">Estado</th>
-              <th class="text-end" style="width:230px">Acciones</th>
+              <th class="text-end" style="width:330px">Acciones</th>
             </tr>
           </thead>
           <tbody>
@@ -86,7 +86,7 @@
               </td>
               <td><span class="kd-estado estado-{{ c.estado }}">{{ estados[c.estado].etiqueta }}</span></td>
               <td class="text-end">
-                <div class="d-inline-flex gap-1">
+                <div class="d-inline-flex gap-1 align-items-center">
                   {% set wa = c | whatsapp_cita %}
                   {% if wa %}
                     <a class="btn btn-outline-secondary btn-sm" target="_blank" rel="noopener"
@@ -96,18 +96,14 @@
                       {{ 'Recordatorio ✓' if c.recordatorio_enviado else 'Recordatorio' }}
                     </a>
                   {% endif %}
-                  {% if c.estado != 'completada' %}
-                    <form method="post" action="{{ url_for('citas.cambiar_estado', cita_id=c.id) }}">
-                      <input type="hidden" name="estado" value="completada">
-                      <button class="btn btn-outline-secondary btn-sm" type="submit">Completar</button>
-                    </form>
-                  {% endif %}
-                  {% if c.estado != 'cancelada' %}
-                    <form method="post" action="{{ url_for('citas.cambiar_estado', cita_id=c.id) }}">
-                      <input type="hidden" name="estado" value="cancelada">
-                      <button class="btn btn-outline-secondary btn-sm" type="submit">Cancelar</button>
-                    </form>
-                  {% endif %}
+                  <form method="post" action="{{ url_for('citas.cambiar_estado', cita_id=c.id) }}">
+                    <select class="form-select form-select-sm" name="estado" aria-label="Cambiar estado"
+                            onchange="this.form.submit()">
+                      {% for clave, info in estados.items() %}
+                        <option value="{{ clave }}" {{ 'selected' if c.estado == clave }}>{{ info.etiqueta }}</option>
+                      {% endfor %}
+                    </select>
+                  </form>
                   <a class="btn btn-outline-secondary btn-sm"
                      href="{{ url_for('citas.editar', cita_id=c.id) }}">Editar</a>
                 </div>

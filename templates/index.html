@@ -114,7 +114,7 @@
     <div class="card h-100">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span>Agenda de hoy</span>
-        <a class="small" href="{{ url_for('citas.lista') }}">Ver toda la agenda</a>
+        <a class="small" href="{{ url_for('citas.agenda') }}">Ver toda la agenda</a>
       </div>
       {% if citas_hoy %}
         <div class="table-responsive">
@@ -133,7 +133,7 @@
                 </td>
                 <td class="text-muted small">{{ c.motivo or '—' }}</td>
                 <td class="text-end">
-                  <span class="kd-estado estado-{{ c.estado }}">{{ c.estado }}</span>
+                  <span class="kd-estado estado-{{ c.estado }}">{{ estados_cita[c.estado].etiqueta }}</span>
                 </td>
               </tr>
             {% endfor %}

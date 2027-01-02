@@ -618,9 +618,9 @@
                       <div class="dato small">{{ c.fecha_hora | fecha_hora }}</div>
                       <div class="small text-muted">{{ c.motivo or 'Sin motivo' }}</div>
                     </div>
-                    <span class="kd-estado estado-{{ c.estado }}">{{ c.estado }}</span>
+                    <span class="kd-estado estado-{{ c.estado }}">{{ estados_cita[c.estado].etiqueta }}</span>
                   </div>
-                  {% if c.estado == 'pendiente' %}
+                  {% if c.estado in ('pendiente', 'confirmada', 'en_atencion') %}
                     <div class="d-flex gap-1 mt-2">
                       <form method="post" action="{{ url_for('citas.cambiar_estado', cita_id=c.id) }}">
                         <input type="hidden" name="estado" value="completada">

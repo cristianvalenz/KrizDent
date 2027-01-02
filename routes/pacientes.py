@@ -5,6 +5,7 @@ from datetime import datetime
 from flask import (Blueprint, Response, abort, flash, jsonify, redirect,
                    render_template, request, url_for)
 
+from services import constantes
 from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
                                   ESTADOS_LABORATORIO, ESTADOS_ORTODONCIA,
                                   ESTADOS_PIEZA, ESTADOS_TRATAMIENTO,
@@ -165,7 +166,7 @@ def detalle(paciente_id):
 
     # Vienen de la más lejana a la más antigua: la última que aún no pasa es la próxima.
     proxima_cita = next(
-        (c for c in reversed(citas) if c["estado"] == "pendiente"
+        (c for c in reversed(citas) if c["estado"] in constantes.CITAS_POR_VENIR
          and datetime.fromisoformat(c["fecha_hora"]) >= ahora()), None)
 
     entradas = (
@@ -289,7 +290,7 @@ def detalle(paciente_id):
         pagos=pagos,
         total_presupuestado=total_presupuestado,
         total_pagado=total_pagado,
-        saldo_pendiente=saldo_pendiente,
+        saldo_pendiente=saldo_pendiente, estados_cita=constantes.ESTADOS_CITA,
         estados_tratamiento=ESTADOS_TRATAMIENTO,
         metodos_pago=METODOS_PAGO,
         consentimientos=consentimientos,

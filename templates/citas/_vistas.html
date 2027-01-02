@@ -1,0 +1,7 @@
+<div class="btn-group btn-group-sm" role="group" aria-label="Vista de la agenda">
+  {% set dia_vista = fecha.isoformat() if fecha else none %}
+  <a class="btn btn-outline-secondary {{ 'active' if vista == 'dia' }}" href="{{ url_for('citas.agenda', vista='dia', fecha=dia_vista, profesional_id=profesional_id or none) }}">Día</a>
+  <a class="btn btn-outline-secondary {{ 'active' if vista == 'semana' }}" href="{{ url_for('citas.agenda', fecha=dia_vista, profesional_id=profesional_id or none) }}">Semana</a>
+  <a class="btn btn-outline-secondary {{ 'active' if vista == 'mes' }}" href="{{ url_for('citas.calendario', mes=dia_vista[:7] if dia_vista else none, profesional_id=profesional_id or none) }}">Mes</a>
+  <a class="btn btn-outline-secondary {{ 'active' if vista == 'lista' }}" href="{{ url_for('citas.lista') }}">Lista</a>
+</div>

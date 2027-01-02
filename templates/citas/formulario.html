@@ -7,11 +7,24 @@
     <p class="kd-eyebrow">Agenda</p>
     <h1>{{ 'Agendar cita' if modo == 'nueva' else 'Editar cita' }}</h1>
   </div>
-  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('citas.lista') }}">Cancelar</a>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('citas.agenda', fecha=(cita.fecha_hora or '')[:10]) }}">Cancelar</a>
 </div>
 
 <form method="post" class="card" style="max-width:680px">
   <div class="card-body">
+    {% if choques %}
+      <div class="kd-cruce" role="alert">
+        <strong>Esta hora se cruza con otra cita</strong>
+        <ul>
+          {% for c in choques %}
+            <li>{{ c.fecha_hora | fecha_hora }}, {{ c.duracion_min }} min: {{ c.pacientes.nombre }}
+              ({{ c.profesionales.nombre if c.profesionales else 'sin profesional asignado' }})</li>
+          {% endfor %}
+        </ul>
+        <label><input class="form-check-input" type="checkbox" name="aunque_cruce" value="1"> Guardar de todas formas</label>
+      </div>
+    {% endif %}
+    <datalist id="duraciones">{% for m in (15, 30, 45, 60, 90, 120) %}<option value="{{ m }}">{% endfor %}</datalist>
     <div class="row g-3">
       <div class="col-12">
         <label class="form-label" for="paciente_id">Paciente</label>
@@ -36,7 +49,7 @@
       <div class="col-md-5">
         <label class="form-label" for="duracion_min">Duración (min)</label>
         <input class="form-control dato" type="number" id="duracion_min" name="duracion_min"
-               min="10" step="5" value="{{ cita.duracion_min or 30 }}">
+               min="5" max="600" step="5" list="duraciones" value="{{ cita.duracion_min or 30 }}">
       </div>
 
       <div class="col-md-7">
@@ -80,9 +93,9 @@
   <div class="card-header border-top border-bottom-0 d-flex gap-2 justify-content-end">
     {% if modo == 'editar' %}
       <button class="btn btn-outline-secondary btn-sm" type="button"
-              onclick="document.getElementById('form-eliminar').submit()">Eliminar cita</button>
+              onclick="document.getElementById('form-eliminar').requestSubmit()">Eliminar cita</button>
     {% endif %}
-    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('citas.lista') }}">Cancelar</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('citas.agenda', fecha=(cita.fecha_hora or '')[:10]) }}">Cancelar</a>
     <button class="btn btn-primary btn-sm" type="submit">
       {{ 'Agendar' if modo == 'nueva' else 'Guardar cambios' }}
     </button>

@@ -262,6 +262,41 @@ class Sistema(unittest.TestCase):
         control = raiz("select id from controles where motivo='Lejano'")[0][0]
         self.post(c, f"/seguimiento/controles/{control}/hecho")
 
+    def test_8_agenda(self):
+        c = self.entrar("krizdent")
+        uno, otro = [f[0] for f in raiz("select id from pacientes order by id limit 2")]
+        ana, luis = [raiz("insert into profesionales (nombre, clinica_id) select %s, clinica_id from pacientes "
+                          "where id=%s returning id", n, uno)[0][0] for n in ("Ana", "Luis")]
+        cita = lambda p, hora, **k: {"paciente_id": p, "fecha_hora": f"2031-03-04T{hora}", "duracion_min": "60",
+                                     "profesional_id": ana, "motivo": "AG", **k}
+        total = lambda: raiz("select count(*) from citas where motivo='AG'")[0][0]
+        nueva = "/citas/nueva"
+        self.post(c, nueva, data=cita(uno, "10:00"))
+        self.assertIn("se cruza", self.post(c, nueva, (409,), data=cita(otro, "10:30")).get_data(True))
+        self.post(c, nueva, (409,), data=cita(otro, "09:30", profesional_id=""))
+        self.post(c, nueva, (409,), data=cita(uno, "10:30", profesional_id=luis))    # el mismo paciente
+        self.assertEqual(total(), 1)
+        self.post(c, nueva, (302,), data=cita(otro, "11:00"))                       # pegada, no cruza
+        self.post(c, nueva, (302,), data=cita(otro, "10:00", profesional_id=luis, duracion_min="30"))
+        self.post(c, nueva, (302,), data=cita(otro, "10:30", aunque_cruce="1"))
+        self.assertEqual(total(), 4)
+        for malo in ({"duracion_min": "99999"}, {"estado": "x"}, {"fecha_hora": "ayer"}, {"paciente_id": "abc"}):
+            self.post(c, nueva, (400,), data={**cita(otro, "15:00"), **malo})
+        primera = raiz("select min(id) from citas where motivo='AG'")[0][0]
+        for estado in ("confirmada", "en_atencion", "no_asistio"):
+            self.post(c, f"/citas/{primera}/estado", data={"estado": estado})
+            self.assertEqual(raiz("select estado from citas where id=%s", primera)[0][0], estado)
+        self.post(c, f"/citas/{primera}/editar", (302,), data=cita(uno, "10:00", estado="no_asistio"))
+        for url in ("/citas/agenda?fecha=2031-03-04", "/citas/agenda?vista=dia&fecha=2031-03-04",
+                    "/citas/calendario?mes=2031-03", "/citas/?desde=2031-03-04&hasta=2031-03-04"):
+            self.assertIn("No asistió" if "calendario" not in url else "10:00", c.get(url).get_data(True))
+        for url in ("/citas/agenda?fecha=zz&profesional_id=x", "/citas/?desde=x&profesional_id=x",
+                    "/citas/calendario?mes=2031-99", "/citas/calendario?mes=0-1"):
+            self.assertEqual(c.get(url).status_code, 200, url)
+        r = c.post(f"/citas/{primera}/estado", data={"estado": "pendiente"},
+                   headers={"Referer": "https://malo.example/x"})
+        self.assertNotIn("malo", r.headers.get("Location", ""))
+
     def test_6_registro_de_cambios(self):
         c = self.entrar("krizdent")
         pid = raiz("select id from pacientes where documento='00000003'")[0][0]

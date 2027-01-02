@@ -8,7 +8,7 @@ los mismos colores, sin la silueta anatómica decorativa (no aporta en papel).
 from reportlab.graphics.shapes import Drawing, Group, Line, Polygon, Rect, String
 from reportlab.lib import colors
 
-from services.constantes import CARAS_PIEZA, ESTADOS_CARA, ESTADOS_PIEZA
+from services.constantes import ESTADOS_CARA, ESTADOS_PIEZA
 
 FILA_SUPERIOR_ADULTO = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28]
 FILA_INFERIOR_ADULTO = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]
@@ -33,20 +33,26 @@ def _centro_x(i: int, por_hemiarco: int) -> float:
     return MARGEN_IZQ + RADIO + i * paso + (SEPARACION_ARCADAS if i >= por_hemiarco else 0)
 
 
-def _poligonos_caras(cx, cy, lado):
+def _poligonos_caras(cx, cy, lado, fdi):
+    """Vestibular hacia afuera de la boca y mesial hacia la línea media."""
     mitad = lado / 2
     li = lado * 0.21
     TL, TR = (cx - mitad, cy + mitad), (cx + mitad, cy + mitad)
     BL, BR = (cx - mitad, cy - mitad), (cx + mitad, cy - mitad)
     iTL, iTR = (cx - li, cy + li), (cx + li, cy + li)
     iBL, iBR = (cx - li, cy - li), (cx + li, cy - li)
-    return {
+    caras = {
         "vestibular": [TL, TR, iTR, iTL],
         "lingual": [BL, BR, iBR, iBL],
         "mesial": [TL, BL, iBL, iTL],
         "distal": [TR, BR, iBR, iTR],
         "oclusal": [iTL, iTR, iBR, iBL],
     }
+    if fdi // 10 in (3, 4, 7, 8):        # arcada inferior
+        caras["vestibular"], caras["lingual"] = caras["lingual"], caras["vestibular"]
+    if fdi // 10 in (1, 4, 5, 8):        # lado derecho del paciente
+        caras["mesial"], caras["distal"] = caras["distal"], caras["mesial"]
+    return caras
 
 
 def _agregar_pieza(grupo, fdi, cx, cy, es_superior, estado_pieza, caras_pieza, con_perno):
@@ -55,7 +61,7 @@ def _agregar_pieza(grupo, fdi, cx, cy, es_superior, estado_pieza, caras_pieza, c
     info_pieza = ESTADOS_PIEZA.get(estado_pieza, ESTADOS_PIEZA["sano"])
     es_estado_pieza_completo = estado_pieza != "sano"
 
-    for nombre, puntos in _poligonos_caras(cx, cy, lado).items():
+    for nombre, puntos in _poligonos_caras(cx, cy, lado, fdi).items():
         if es_estado_pieza_completo:
             color = _color(info_pieza["color"])
         else:

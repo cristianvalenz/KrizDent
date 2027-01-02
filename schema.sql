@@ -124,7 +124,9 @@ create table if not exists citas (
     motivo        text,
     -- Estados permitidos. Si agregas uno nuevo, actualiza también ESTADOS_CITA en services/constantes.py
     estado        text not null default 'pendiente'
-                  check (estado in ('pendiente', 'completada', 'cancelada')),
+                  constraint citas_estado_check
+                  check (estado in ('pendiente', 'confirmada', 'en_atencion',
+                                    'completada', 'no_asistio', 'cancelada')),
     notas         text,
     -- El recordatorio se envía manualmente por WhatsApp (enlace wa.me con el
     -- mensaje ya escrito); esto solo evita reenviarlo dos veces por error.
@@ -547,6 +549,11 @@ end $$;
 -- ---------------------------------------------------------------------
 -- 5. ÍNDICES
 -- ---------------------------------------------------------------------
+-- Una base creada antes solo aceptaba tres estados: se amplía la regla.
+alter table citas drop constraint if exists citas_estado_check;
+alter table citas add constraint citas_estado_check
+    check (estado in ('pendiente', 'confirmada', 'en_atencion', 'completada', 'no_asistio', 'cancelada'));
+
 create index if not exists idx_citas_fecha        on citas (fecha_hora);
 create index if not exists idx_citas_paciente     on citas (paciente_id);
 create index if not exists idx_historial_paciente on historial (paciente_id, fecha desc);

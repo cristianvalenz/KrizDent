@@ -1,0 +1,96 @@
+{% extends 'base.html' %}
+{% block titulo %}Agenda{% endblock %}
+
+{% block contenido %}
+{% set nombres = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] %}
+{% set meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'] %}
+<div class="kd-encabezado">
+  <div>
+    <p class="kd-eyebrow">{{ total }} {{ 'cita' if total == 1 else 'citas' }}{% if sin_confirmar %}, {{ sin_confirmar }} sin confirmar{% endif %}</p>
+    <h1>{% if vista == 'dia' %}{{ nombres[fecha.weekday()] }} {{ fecha.day }} {{ meses[fecha.month - 1] }}{% else %}{{ dias[0].day }} {{ meses[dias[0].month - 1] }} al {{ dias[-1].day }} {{ meses[dias[-1].month - 1] }} {{ dias[-1].year }}{% endif %}</h1>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% include 'citas/_vistas.html' %}
+    <a class="btn btn-primary btn-sm" href="{{ url_for('citas.nueva', profesional_id=profesional_id) }}">Agendar cita</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <div class="btn-group btn-group-sm">
+      <a class="btn btn-outline-secondary" aria-label="Anterior" href="{{ url_for('citas.agenda', vista=vista, fecha=anterior, profesional_id=profesional_id) }}">‹</a>
+      <a class="btn btn-outline-secondary" href="{{ url_for('citas.agenda', vista=vista, profesional_id=profesional_id) }}">Hoy</a>
+      <a class="btn btn-outline-secondary" aria-label="Siguiente" href="{{ url_for('citas.agenda', vista=vista, fecha=siguiente, profesional_id=profesional_id) }}">›</a>
+    </div>
+    <form method="get" class="d-flex gap-2 flex-grow-1" style="max-width:440px">
+      <input type="hidden" name="vista" value="{{ vista }}">
+      <input class="form-control form-control-sm" type="date" name="fecha" value="{{ fecha }}" aria-label="Ir a la fecha" onchange="if (this.value) this.form.submit()">
+      <select class="form-select form-select-sm" name="profesional_id" aria-label="Profesional" onchange="this.form.submit()">
+        <option value="">Todos los profesionales</option>
+        {% for p in profesionales %}<option value="{{ p.id }}" {{ 'selected' if profesional_id == p.id }}>{{ p.nombre }}</option>{% endfor %}
+      </select>
+    </form>
+  </div>
+
+  <div class="kd-agenda" tabindex="0" aria-label="Agenda por horas">
+    <div class="kd-agenda-rejilla" style="--dias:{{ dias | length }}">
+      <div class="kd-agenda-horas"></div>
+      {% for d in dias %}
+        <a class="kd-agenda-dia {{ 'es-hoy' if d == hoy }}" href="{{ url_for('citas.agenda', vista='dia', fecha=d, profesional_id=profesional_id) }}">{{ nombres[d.weekday()] }}<b>{{ d.day }}</b></a>
+      {% endfor %}
+
+      <div class="kd-agenda-horas">{% for h in range(abre, cierra) %}<span>{{ '%02d:00' | format(h) }}</span>{% endfor %}</div>
+      {% for d in dias %}
+        <div class="kd-agenda-columna">
+          {% for m in range(abre * 2, cierra * 2) %}
+            {% set hora = '%02d:%02d' | format(m // 2, m % 2 * 30) %}
+            <a class="kd-agenda-hueco" tabindex="-1" aria-label="Agendar el {{ d.day }} a las {{ hora }}"
+               href="{{ url_for('citas.nueva', fecha_hora=d.isoformat() ~ 'T' ~ hora, profesional_id=profesional_id) }}">+ {{ hora }}</a>
+          {% endfor %}
+          {% for b in bloques[d] %}
+            {% set c = b.cita %}
+            <button type="button" class="kd-agenda-cita estado-{{ c.estado }}" data-bs-toggle="modal" data-bs-target="#cita-{{ c.id }}"
+                    style="top:calc(var(--media) * {{ b.arriba }});height:calc(var(--media) * {{ b.alto }});left:{{ 100 * b.carril / b.carriles }}%;width:{{ 100 / b.carriles }}%">
+              <b>{{ c.fecha_hora | hora }} {{ c.pacientes.nombre }}</b>{{ c.motivo or 'Sin motivo' }}
+            </button>
+          {% endfor %}
+          {% if d == hoy and abre <= ahora.hour < cierra %}
+            <div class="kd-agenda-ahora" style="top:calc(var(--media) * {{ (ahora.hour - abre) * 2 + ahora.minute / 30 }})"></div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+<p class="small text-muted mt-2">Haz clic en una hora libre para agendar, o en una cita para confirmarla, cambiarla o avisar al paciente.</p>
+
+{% for d in dias %}{% for b in bloques[d] %}{% set c = b.cita %}
+<div class="modal fade" id="cita-{{ c.id }}" tabindex="-1" aria-labelledby="cita-t-{{ c.id }}" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header">
+      <h2 class="modal-title fs-5" id="cita-t-{{ c.id }}">{{ c.pacientes.nombre }}</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+    </div>
+    <div class="modal-body">
+      <p class="mb-1">{{ c.fecha_hora | fecha_hora }}, {{ c.duracion_min }} min</p>
+      <p class="mb-1">{{ c.motivo or 'Sin motivo' }}{% if c.profesionales %}, con {{ c.profesionales.nombre }}{% endif %}</p>
+      {% if c.notas %}<p class="text-muted mb-1">{{ c.notas }}</p>{% endif %}
+      <form class="d-flex flex-wrap gap-2 mt-3" method="post" action="{{ url_for('citas.cambiar_estado', cita_id=c.id) }}">
+        {% for clave, info in estados.items() %}
+          <button class="btn btn-sm {{ 'btn-primary' if clave == c.estado else 'btn-outline-secondary' }}" name="estado" value="{{ clave }}" {{ 'disabled' if clave == c.estado }}>{{ info.etiqueta }}</button>
+        {% endfor %}
+      </form>
+    </div>
+    <div class="modal-footer">
+      {% set wa = c | whatsapp_cita %}
+      {% if wa and c.estado in ('pendiente', 'confirmada') %}
+        <a class="btn btn-outline-secondary btn-sm me-auto" target="_blank" rel="noopener" href="{{ wa }}"
+           onclick="fetch('{{ url_for('citas.marcar_recordatorio', cita_id=c.id) }}', {method:'POST'})">{{ 'Avisar otra vez por WhatsApp' if c.recordatorio_enviado else 'Avisar por WhatsApp' }}</a>
+      {% endif %}
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('pacientes.detalle', paciente_id=c.pacientes.id) }}">Ver ficha</a>
+      <a class="btn btn-primary btn-sm" href="{{ url_for('citas.editar', cita_id=c.id) }}">Editar</a>
+    </div>
+  </div></div>
+</div>
+{% endfor %}{% endfor %}
+{% endblock %}
