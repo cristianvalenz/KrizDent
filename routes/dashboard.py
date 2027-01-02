@@ -19,6 +19,7 @@ def _ventas(desde: date, hasta: date) -> list:
     """
     return (
         sel("pagos", "monto, fecha, tratamientos(profesional_id, profesionales(nombre))")
+        .eq("anulado", False)
         .gte("fecha", desde.isoformat())
         .lte("fecha", hasta.isoformat())
         .execute().data or []

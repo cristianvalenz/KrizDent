@@ -1,9 +1,13 @@
 """Presupuestos (tratamientos con costo) y pagos por paciente."""
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import (Blueprint, Response, abort, flash, redirect, render_template,
+                   request, url_for)
 
+from services.caja import CERRADA, esta_cerrada
 from services.constantes import ESTADOS_TRATAMIENTO, METODOS_PAGO
+from services.dinero import leer_monto
 from services.fechas import hoy
+from services.recibo_pdf import generar_recibo_pdf
 from services.auth import dele, ins, sel, upd
 
 
@@ -40,7 +44,7 @@ def lista():
     if ids_tratamiento:
         pagos = (
             sel("pagos", "tratamiento_id, monto")
-            .in_("tratamiento_id", ids_tratamiento).execute().data or []
+            .eq("anulado", False).in_("tratamiento_id", ids_tratamiento).execute().data or []
         )
         for p in pagos:
             if p["tratamiento_id"]:
@@ -67,12 +71,9 @@ def lista():
 @bp.route("/pacientes/<int:paciente_id>/tratamientos", methods=["POST"])
 def nuevo_tratamiento(paciente_id):
     descripcion = (request.form.get("descripcion") or "").strip()
-    try:
-        costo = float(request.form.get("costo") or 0)
-    except ValueError:
-        costo = -1
+    costo = leer_monto(request.form.get("costo") or "0", permite_cero=True)
 
-    if not descripcion or costo < 0:
+    if not descripcion or costo is None:
         flash("El tratamiento necesita descripción y un costo válido.", "danger")
         return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
 
@@ -117,13 +118,13 @@ def eliminar_tratamiento(tratamiento_id):
 
 @bp.route("/pacientes/<int:paciente_id>/pagos", methods=["POST"])
 def nuevo_pago(paciente_id):
-    try:
-        monto = float(request.form.get("monto") or 0)
-    except ValueError:
-        monto = -1
+    monto = leer_monto(request.form.get("monto"))
 
-    if monto <= 0:
+    if monto is None:
         flash("El monto del pago tiene que ser mayor a cero.", "danger")
+        return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
+    if esta_cerrada(hoy().isoformat()):
+        flash(CERRADA, "warning")
         return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
 
     tratamiento_id = request.form.get("tratamiento_id") or None
@@ -141,11 +142,28 @@ def nuevo_pago(paciente_id):
     return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
 
 
-@bp.route("/pagos/<int:pago_id>/eliminar", methods=["POST"])
-def eliminar_pago(pago_id):
-    fila = sel("pagos", "paciente_id").eq("id", pago_id).limit(1).execute().data
+@bp.route("/pagos/<int:pago_id>/anular", methods=["POST"])
+def anular_pago(pago_id):
+    """Un pago no se borra: queda anulado, con su motivo y su número de recibo."""
+    fila = sel("pagos", "paciente_id, fecha").eq("id", pago_id).limit(1).execute().data
     if not fila:
         abort(404)
-    dele("pagos").eq("id", pago_id).execute()
-    flash("Pago eliminado.", "info")
+    motivo = (request.form.get("motivo") or "").strip()
+    if esta_cerrada(fila[0]["fecha"]):
+        flash(CERRADA, "warning")
+    elif not motivo:
+        flash("Escribe por qué se anula el pago.", "danger")
+    else:
+        upd("pagos", {"anulado": True, "motivo_anulacion": motivo}).eq("id", pago_id).execute()
+        flash("Pago anulado.", "info")
     return redirect(url_for("pacientes.detalle", paciente_id=fila[0]["paciente_id"]))
+
+
+@bp.route("/pagos/<int:pago_id>/recibo")
+def recibo(pago_id):
+    fila = (sel("pagos", "*, pacientes(nombre, documento, tipo_documento), tratamientos(descripcion)")
+            .eq("id", pago_id).limit(1).execute().data)
+    if not fila:
+        abort(404)
+    return Response(generar_recibo_pdf(fila[0]), mimetype="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="recibo-{fila[0]["numero"] or pago_id:06d}.pdf"'})

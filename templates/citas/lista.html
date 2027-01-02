@@ -87,10 +87,10 @@
               <td><span class="kd-estado estado-{{ c.estado }}">{{ estados[c.estado].etiqueta }}</span></td>
               <td class="text-end">
                 <div class="d-inline-flex gap-1">
-                  {% if c.pacientes.telefono %}
-                    {% set mensaje = 'Hola ' ~ c.pacientes.nombre ~ ', te recordamos tu cita en KrizDent el ' ~ (c.fecha_hora | fecha) ~ ' a las ' ~ (c.fecha_hora | hora) ~ '. Cualquier cambio, avísanos. ¡Gracias!' %}
-                    <a class="btn btn-outline-secondary btn-sm" target="_blank"
-                       href="https://wa.me/51{{ c.pacientes.telefono | replace(' ', '') }}?text={{ mensaje | urlencode }}"
+                  {% set wa = c | whatsapp_cita %}
+                  {% if wa %}
+                    <a class="btn btn-outline-secondary btn-sm" target="_blank" rel="noopener"
+                       href="{{ wa }}"
                        onclick="fetch('{{ url_for('citas.marcar_recordatorio', cita_id=c.id) }}', {method:'POST'})"
                        title="Abre WhatsApp con el mensaje ya escrito">
                       {{ 'Recordatorio ✓' if c.recordatorio_enviado else 'Recordatorio' }}

@@ -17,13 +17,18 @@ from datetime import date, datetime, timezone
 from functools import wraps
 from hmac import compare_digest
 
-from flask import abort, flash, g, redirect, render_template, request, session, url_for
+from flask import (abort, flash, g, has_request_context, redirect, render_template,
+                   request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from services.constantes import MODULO_DE_BLUEPRINT, MODULOS
 from services.fechas import hoy
 from services.seguridad import huella_de_clave
 from services.base import sb
+
+# PostgreSQL anota en el registro de cambios quién hizo cada uno.
+if hasattr(sb, "quien"):
+    sb.quien = lambda: session.get("usuario_id") if has_request_context() else None
 
 # Endpoints que se pueden ver sin haber iniciado sesión.
 LIBRES = {"auth.entrar", "publico.inicio", "static"}

@@ -26,14 +26,17 @@ BASE = "krizdent_pruebas_auto"
 ADMIN = {"host": "localhost", "port": PUERTO, "user": "postgres", "password": os.environ["PGPASSWORD"]}
 CARPETA = tempfile.mkdtemp()
 # Un usuario aparte: así no cambia la contraseña del que usa tu instalación.
-pb.USUARIO_APP, pb.ACCESOS = "krizdent_auto", Path(CARPETA) / "accesos.txt"
+pb.USUARIO_APP, pb.USUARIO_RESPALDO = "krizdent_auto", "krizdent_auto_copias"
+pb.ACCESOS = Path(CARPETA) / "accesos.txt"
 MISMO = {"Sec-Fetch-Site": "same-origin"}
 
 
 def _borrar_base():
     with psycopg.connect(dbname="postgres", autocommit=True, **ADMIN) as con:
         con.execute(f"drop database if exists {BASE} with (force)")
-        con.execute(f"drop role if exists {pb.USUARIO_APP}")
+        con.execute(f"drop database if exists {BASE}_copia with (force)")
+        for rol in (pb.USUARIO_APP, pb.USUARIO_RESPALDO):
+            con.execute(f"drop role if exists {rol}")
 
 
 def _png(color="white"):
@@ -47,13 +50,16 @@ def setUpModule():
     _borrar_base()
     with psycopg.connect(dbname="postgres", autocommit=True, **ADMIN) as con:
         pb.crear_usuario_y_base(con, BASE, "clave-de-prueba")
+        pb.crear_usuario_respaldo(con, BASE, "clave-de-copias")
     for _ in range(2):   # repetirlo no debe fallar ni duplicar
         with psycopg.connect(dbname=BASE, **ADMIN) as con:
             pb.crear_tablas(con)
             pb.cargar_demo(con)
             pb.cargar_recetas_demo(con)
+            pb.cargar_controles_demo(con)
     os.environ.update(DATABASE_URL=f"postgresql://{pb.USUARIO_APP}:clave-de-prueba@localhost:{PUERTO}/{BASE}",
-                      SECRET_KEY="x1" * 20, FLASK_DEBUG="1", PROXY_CONFIABLE="0", CARPETA_ARCHIVOS=CARPETA)
+                      SECRET_KEY="x1" * 20, FLASK_DEBUG="1", PROXY_CONFIABLE="0", CARPETA_ARCHIVOS=CARPETA,
+                      CARPETA_RESPALDOS=str(Path(CARPETA) / "respaldos"))
     import app as modulo
     from services.base import sb as base
     app, sb = modulo.app, base
@@ -154,7 +160,7 @@ class Sistema(unittest.TestCase):
 
         # Todas las páginas GET abren, con sus PDF.
         ids = {"paciente_id": pid, "cita_id": cita, "producto_id": prod, "periodontograma_id": peri,
-               "receta_id": raiz("select id from recetas")[0][0], "tipo": "inicial"}
+               "pago_id": pago, "receta_id": raiz("select id from recetas")[0][0], "tipo": "inicial"}
         vistas = 0
         for regla in app.url_map.iter_rules():
             if "GET" not in regla.methods or regla.endpoint.split(".")[0] in ("static", "admin", "archivos") \
@@ -164,17 +170,16 @@ class Sistema(unittest.TestCase):
                 destino = app.url_for(regla.endpoint, **{a: ids[a] for a in regla.arguments})
             r = c.get(destino)
             self.assertEqual(r.status_code, 200, f"{destino}: {r.data[:600]}")
-            if destino.endswith("/pdf"):
+            if destino.endswith(("/pdf", "/recibo")):
                 self.assertTrue(r.data.startswith(b"%PDF"))
             vistas += 1
         print("páginas abiertas:", vistas)
 
-        for ruta in (f"/pagos/{pago}/eliminar", f"/tratamientos/{tx}/eliminar", f"/laboratorio/{lab}/eliminar",
+        for ruta in (f"/tratamientos/{tx}/eliminar", f"/laboratorio/{lab}/eliminar",
                      f"/citas/{cita}/eliminar", f"/periodontograma/{peri}/eliminar",
                      f"/odontograma/{pid}/reiniciar", f"/almacen/{prod}/baja"):
             self.post(c, ruta, data={"paciente_id": pid})
         self.assertEqual(raiz("select count(*) from citas where id=%s", cita)[0][0], 0)
-        self.assertEqual(raiz("select count(*) from pagos where id=%s", pago)[0][0], 0)
 
         # Permisos sobre el archivo: sin sesión, administrador, y otra clínica.
         self.assertEqual(app.test_client().get(url).status_code, 302)
@@ -204,6 +209,95 @@ class Sistema(unittest.TestCase):
         self.assertEqual(ajeno.get(url).status_code, 404)
         self.assertEqual(ajeno.get(f"/pacientes/{pid}").status_code, 404)
         self.assertNotIn("Ñandú", ajeno.get("/pacientes/").get_data(True))
+
+    def test_4_caja_y_pagos(self):
+        from services.fechas import hoy
+        c, dia = self.entrar("krizdent"), hoy().isoformat()
+        pid = raiz("select min(id) from pacientes")[0][0]
+        efectivo = lambda: raiz("select coalesce(sum(monto),0) from pagos where fecha=%s and metodo='efectivo' "
+                                "and not anulado", dia)[0][0]
+        for malo in ("nan", "inf", "-5", "0", "abc", "1e99"):
+            self.post(c, f"/pacientes/{pid}/pagos", data={"monto": malo})
+        self.assertEqual(raiz("select count(*) from pagos where monto='NaN'")[0][0], 0)
+        self.post(c, f"/pacientes/{pid}/pagos", data={"monto": "40,50", "metodo": "efectivo"})
+        uno = raiz("select max(id) from pagos")[0][0]
+        self.post(c, f"/pagos/{uno}/anular", data={"motivo": ""})
+        self.assertFalse(raiz("select anulado from pagos where id=%s", uno)[0][0])
+        self.post(c, f"/pagos/{uno}/anular", data={"motivo": "Se cobró dos veces"})
+        self.assertTrue(raiz("select anulado from pagos where id=%s", uno)[0][0])
+        self.assertTrue(c.get(f"/pagos/{uno}/recibo").data.startswith(b"%PDF"))
+        numeros = [n for (n,) in raiz("select numero from pagos where clinica_id=1 order by id")]
+        self.assertEqual(numeros, list(range(1, len(numeros) + 1)))
+
+        self.post(c, "/caja/abrir", data={"monto_inicial": "100"})
+        self.post(c, "/caja/gastos", data={"concepto": "Guantes", "monto": "15", "metodo": "efectivo"})
+        esperado = 100 + efectivo() - 15
+        self.assertIn(f"{esperado:.2f}", c.get("/caja/").get_data(True))
+        self.post(c, "/caja/cerrar", data={"contado": str(esperado - 2)})
+        self.assertEqual(raiz("select cerrada, esperado, contado from cajas")[0], (True, esperado, esperado - 2))
+        antes = raiz("select count(*) from pagos")[0][0]
+        self.post(c, f"/pacientes/{pid}/pagos", data={"monto": "10"})
+        self.assertEqual(raiz("select count(*) from pagos")[0][0], antes)
+        self.assertEqual(self.entrar("asistente").post("/caja/reabrir", headers=MISMO).status_code, 403)
+        self.post(c, "/caja/reabrir")
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            sb.para_clinica(1).table("pagos").delete().eq("id", uno).execute()
+
+    def test_5_seguimiento(self):
+        c = self.entrar("krizdent")
+        pid = raiz("select id from pacientes where documento='00000002'")[0][0]
+        pagina = c.get("/seguimiento/").get_data(True)
+        self.assertIn("Revisión de profilaxis", pagina)
+        self.assertIn("https://wa.me/51900000001?text=Hola%20Mateo", pagina)
+        self.post(c, f"/seguimiento/contacto/{pid}/control")
+        self.assertIn("Se le escribió", c.get("/seguimiento/").get_data(True))
+        self.post(c, f"/pacientes/{pid}/editar", data={
+            "nombre": "Mateo Ejemplo Salas", "tipo_documento": "dni", "documento": "00000002",
+            "telefono": "900000001", "no_contactar": "1"})
+        self.assertNotIn("wa.me/51900000001", c.get("/seguimiento/").get_data(True))
+        self.post(c, f"/seguimiento/controles/{pid}", data={"fecha": "2001-01-01", "motivo": "Pasado"})
+        self.post(c, f"/seguimiento/controles/{pid}", data={"fecha": "2040-01-01", "motivo": "Lejano"})
+        self.assertEqual(raiz("select motivo from controles where paciente_id=%s and not hecho and fecha > "
+                              "'2030-01-01'", pid), [("Lejano",)])
+        control = raiz("select id from controles where motivo='Lejano'")[0][0]
+        self.post(c, f"/seguimiento/controles/{control}/hecho")
+
+    def test_6_registro_de_cambios(self):
+        c = self.entrar("krizdent")
+        pid = raiz("select id from pacientes where documento='00000003'")[0][0]
+        self.post(c, f"/pacientes/{pid}/editar", data={
+            "nombre": "Valeria Cambiada", "tipo_documento": "dni", "documento": "00000003", "telefono": "900000002"})
+        quien, accion, antes, despues = raiz(
+            "select usuario_nombre, accion, antes, despues from bitacora where tabla='pacientes' order by id desc limit 1")[0]
+        self.assertEqual((quien, accion), ("Titular de prueba", "cambió"))
+        self.assertEqual((antes["nombre"], despues["nombre"]), ("Valeria Ficticia Torres", "Valeria Cambiada"))
+        self.assertNotIn("documento", despues)
+        self.assertEqual(raiz("select count(*) from bitacora where antes::text || despues::text ~ 'scrypt|pbkdf2'")[0][0], 0)
+        self.assertTrue(raiz("select 1 from bitacora where accion='ingresó' and usuario_nombre='Titular de prueba'"))
+        self.assertIn("Valeria Cambiada", c.get("/actividad/").get_data(True))
+        self.assertEqual(self.entrar("asistente").get("/actividad/").status_code, 403)
+        for cambio in (lambda t: t.delete().neq("id", 0), lambda t: t.update({"usuario_nombre": "X"}).neq("id", 0),
+                       lambda t: t.insert({"clinica_id": 1, "accion": "creó", "tabla": "x"})):
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                cambio(sb.para_clinica(1).table("bitacora")).execute()
+
+    def test_7_copia_y_restauracion(self):
+        import respaldar
+        from services.respaldos import hacer_copia, ultima_copia
+        datos = {"host": "localhost", "port": PUERTO, "user": pb.USUARIO_RESPALDO,
+                 "password": "clave-de-copias", "dbname": BASE}
+        copia = hacer_copia(datos, Path(CARPETA) / "pacientes")
+        self.assertIsNotNone(ultima_copia())
+        respaldar.RESTAURADA = f"{BASE}_copia"
+        respaldar.probar(copia, datos)
+        with psycopg.connect(dbname=f"{BASE}_copia", **ADMIN) as con:
+            for t in ("pacientes", "pagos", "recetas", "bitacora", "usuarios"):
+                self.assertEqual(con.execute(f"select count(*) from {t}").fetchone()[0],
+                                 raiz(f"select count(*) from {t}")[0][0], t)
+        with psycopg.connect(dbname=BASE, host="localhost", port=PUERTO, user=pb.USUARIO_RESPALDO,
+                             password="clave-de-copias") as con:
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                con.execute("delete from pacientes")
 
     def test_2_la_base_separa_clinicas(self):
         cid = raiz("select id from clinicas where slug='krizdent'")[0][0]

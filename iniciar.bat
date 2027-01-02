@@ -9,6 +9,7 @@ if not exist .venv\Scripts\python.exe (
 )
 rem Si ya estaba encendido, solo abre el navegador.
 .venv\Scripts\python abrir_navegador.py --ya && exit /b 0
+.venv\Scripts\python respaldar.py --si-hace-falta
 echo Encendiendo KrizDent. El navegador se abre solo en unos segundos.
 echo.
 echo NO CIERRES ESTA VENTANA mientras lo uses: al cerrarla, KrizDent se apaga.

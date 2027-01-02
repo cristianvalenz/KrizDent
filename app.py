@@ -17,10 +17,12 @@ from services.entorno import cargar as cargar_entorno
 # que las necesite (services/base.py elige la base de datos al importarse).
 cargar_entorno()
 
+from routes.actividad import bp as actividad_bp            # noqa: E402
 from routes.admin import bp as admin_bp                    # noqa: E402
 from routes.almacen import bp as almacen_bp                # noqa: E402
 from routes.archivos import bp as archivos_bp              # noqa: E402
 from routes.auth import bp as auth_bp                      # noqa: E402
+from routes.caja import bp as caja_bp                      # noqa: E402
 from routes.citas import bp as citas_bp                    # noqa: E402
 from routes.consentimientos import bp as consentimientos_bp  # noqa: E402
 from routes.dashboard import bp as dashboard_bp            # noqa: E402
@@ -35,8 +37,10 @@ from routes.profesionales import bp as profesionales_bp    # noqa: E402
 from routes.publico import bp as publico_bp                # noqa: E402
 from routes.recetas import bp as recetas_bp                # noqa: E402
 from routes.reportes import bp as reportes_bp              # noqa: E402
+from routes.seguimiento import bp as seguimiento_bp        # noqa: E402
 from services.auth import registrar_guardia                # noqa: E402
 from services.filtros import registrar_filtros             # noqa: E402
+from services.seguimiento import enlace_cita                # noqa: E402
 from services.seguridad import leer_secret_key, registrar_seguridad  # noqa: E402
 
 
@@ -68,6 +72,7 @@ def crear_app() -> Flask:
 
     # Filtros Jinja propios: |fecha, |hora, |edad, etc.
     registrar_filtros(app)
+    app.jinja_env.filters["whatsapp_cita"] = enlace_cita
     # Rechazo de envíos ajenos y cabeceras. Va primero: se comprueba antes
     # que la sesión.
     registrar_seguridad(app)
@@ -94,6 +99,9 @@ def crear_app() -> Flask:
     app.register_blueprint(periodontograma_bp)
     app.register_blueprint(profesionales_bp)
     app.register_blueprint(equipo_bp)
+    app.register_blueprint(caja_bp)
+    app.register_blueprint(seguimiento_bp)
+    app.register_blueprint(actividad_bp)
 
     # ---- Manejo de errores ------------------------------------------------
     @app.errorhandler(404)

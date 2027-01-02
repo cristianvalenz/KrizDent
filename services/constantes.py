@@ -143,6 +143,37 @@ METODOS_PAGO = {
     "otro":          "Otro",
 }
 
+CATEGORIAS_GASTO = {
+    "insumos":     "Insumos y materiales",
+    "laboratorio": "Laboratorio dental",
+    "servicios":   "Luz, agua, internet",
+    "personal":    "Personal",
+    "alquiler":    "Alquiler",
+    "otros":       "Otros",
+}
+
+# Por qué se le escribe a un paciente (debe coincidir con el check de contactos).
+MOTIVOS_CONTACTO = {
+    "cita":    "Citas por confirmar",
+    "control": "Controles",
+    "saldo":   "Saldos pendientes",
+    "cumple":  "Cumpleaños",
+    "regreso": "No han vuelto",
+}
+
+# Nombre legible de cada tabla en el registro de cambios.
+TABLAS_ACTIVIDAD = {
+    "pacientes": "Paciente", "citas": "Cita", "historial": "Evolución",
+    "historial_imagenes": "Imagen clínica", "odontograma": "Odontograma (pieza)",
+    "odontograma_caras": "Odontograma (cara)", "odontograma_versiones": "Versión del odontograma",
+    "ortodoncia_aparatos": "Aparato de ortodoncia", "periodontogramas": "Periodontograma",
+    "recetas": "Receta", "consentimientos": "Consentimiento",
+    "trabajos_laboratorio": "Trabajo de laboratorio", "tratamientos": "Tratamiento",
+    "pagos": "Pago", "gastos": "Gasto", "cajas": "Caja", "controles": "Control",
+    "contactos": "Mensaje de WhatsApp", "productos_almacen": "Producto",
+    "movimientos_almacen": "Movimiento de almacén", "profesionales": "Profesional", "usuarios": "Cuenta",
+}
+
 # --- Consentimiento informado -----------------------------------------------
 # Texto base editable al momento de firmar. Cumple con mencionar el
 # almacenamiento digital de datos, como recomienda el propio README (Ley 29733).
@@ -171,7 +202,9 @@ MODULOS = {
     "panel":         "Panel",
     "pacientes":     "Pacientes",
     "agenda":        "Agenda",
+    "seguimiento":   "Seguimiento",
     "presupuestos":  "Presupuestos",
+    "caja":          "Caja",
     "recetas":       "Recetas",
     "almacen":       "Almacén",
     "reportes":      "Reportes",
@@ -191,6 +224,8 @@ MODULO_DE_BLUEPRINT = {
     "laboratorio":     "pacientes",
     "citas":           "agenda",
     "finanzas":        "presupuestos",
+    "caja":            "caja",
+    "seguimiento":     "seguimiento",
     "recetas":         "recetas",
     "almacen":         "almacen",
     "reportes":        "reportes",

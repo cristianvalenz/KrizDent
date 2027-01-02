@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+{% block titulo %}Caja{% endblock %}
+
+{% macro soles(n) %}S/ {{ '%.2f' | format(n | float) }}{% endmacro %}
+{% set cerrada = caja and caja.cerrada %}
+
+{% block contenido %}
+<div class="kd-encabezado">
+  <div>
+    <p class="kd-eyebrow">{{ 'Cerrada' if cerrada else 'Abierta' if caja else 'Sin abrir' }}</p>
+    <h1>Caja del {{ fecha | fecha }}</h1>
+  </div>
+  <form class="d-flex flex-wrap gap-2 align-items-center" method="get">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('caja.index', fecha=anterior) }}">Día anterior</a>
+    <input class="form-control form-control-sm w-auto" type="date" name="fecha" value="{{ fecha }}" aria-label="Elegir día"
+           max="{{ hoy | input_fecha }}" onchange="this.form.requestSubmit()">
+    {% if not es_hoy %}
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('caja.index', fecha=siguiente) }}">Día siguiente</a>
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('caja.index') }}">Hoy</a>
+    {% endif %}
+  </form>
+</div>
+
+{% if not caja %}
+  <form class="card mb-3" method="post" action="{{ url_for('caja.abrir') }}">
+    <input type="hidden" name="fecha" value="{{ fecha }}">
+    <div class="card-body d-flex flex-wrap gap-3 align-items-end">
+      <div>
+        <label class="form-label" for="monto_inicial">Efectivo con el que empiezas (S/)</label>
+        <input class="form-control" id="monto_inicial" name="monto_inicial" inputmode="decimal" placeholder="0.00" required>
+      </div>
+      <button class="btn btn-primary" type="submit">Abrir caja</button>
+      <p class="form-text mb-2">Los pagos de los pacientes entran solos, aunque abras la caja más tarde.</p>
+    </div>
+  </form>
+{% endif %}
+
+<dl class="kd-datos-clave cifras">
+  <div><dt>Efectivo inicial</dt><dd>{{ soles(inicial) }}</dd></div>
+  <div><dt>Entró (todos los medios)</dt><dd>{{ soles(total_entradas) }}</dd></div>
+  <div><dt>Salió en gastos</dt><dd>{{ soles(total_salidas) }}</dd></div>
+  <div><dt>Debe haber en efectivo</dt><dd>{{ soles(efectivo) }}</dd></div>
+  {% if cerrada %}
+    {% set diferencia = (caja.contado | float - caja.esperado | float) | round(2) %}
+    <div class="{{ 'alerta' if diferencia != 0 }}">
+      <dt>Efectivo contado</dt>
+      <dd>{{ soles(caja.contado) }}<small>{{ 'Cuadra exacto' if diferencia == 0 else ('Sobran ' if diferencia > 0 else 'Faltan ') ~ soles(diferencia | abs) }}</small></dd>
+    </div>
+  {% endif %}
+</dl>
+
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="card h-100">
+      <div class="card-header d-flex flex-wrap justify-content-between gap-2">
+        <span>Pagos recibidos</span>
+        <span class="text-muted fw-normal small">
+          {% for clave, monto in entradas.items() %}{{ metodos[clave] }} {{ soles(monto) }}{{ ' · ' if not loop.last }}{% endfor %}
+        </span>
+      </div>
+      {% if pagos %}
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead><tr><th>Recibo</th><th>Paciente</th><th>Medio</th><th class="text-end">Monto</th></tr></thead>
+            <tbody>
+              {% for p in pagos %}
+                <tr class="{{ 'kd-anulado' if p.anulado }}">
+                  <td class="dato">
+                    {% if 'presupuestos' in modulos_visibles %}<a href="{{ url_for('finanzas.recibo', pago_id=p.id) }}" target="_blank">{{ '%06d' % (p.numero or p.id) }}</a>
+                    {% else %}{{ '%06d' % (p.numero or p.id) }}{% endif %}
+                  </td>
+                  <td>
+                    {% if 'pacientes' in modulos_visibles %}<a href="{{ url_for('pacientes.detalle', paciente_id=p.paciente_id) }}">{{ p.pacientes.nombre }}</a>{% else %}{{ p.pacientes.nombre }}{% endif %}
+                    <div class="small text-muted">{{ ('Anulado: ' ~ p.motivo_anulacion) if p.anulado else (p.tratamientos.descripcion if p.tratamientos else 'Pago a cuenta') }}</div>
+                  </td>
+                  <td>{{ metodos[p.metodo] }}</td>
+                  <td class="text-end dato kd-monto">{{ soles(p.monto) }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="kd-vacio"><strong>Sin pagos este día</strong>Se registran desde la cuenta de cada paciente.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-xl-5">
+    <div class="card">
+      <div class="card-header">Gastos</div>
+      {% for g in gastos %}
+        <div class="kd-gasto {{ 'kd-anulado' if g.anulado }}">
+          <div>
+            <div>{{ g.concepto }}</div>
+            <div class="small text-muted">{{ ('Anulado: ' ~ g.motivo_anulacion) if g.anulado else categorias[g.categoria] ~ ' · ' ~ metodos[g.metodo] }}</div>
+          </div>
+          <div class="text-end">
+            <div class="dato kd-monto">{{ soles(g.monto) }}</div>
+            {% if not g.anulado and not cerrada %}
+              <form method="post" action="{{ url_for('caja.anular_gasto', gasto_id=g.id) }}" data-pedir-motivo="¿Por qué se anula este gasto?">
+                <input type="hidden" name="motivo"><button class="kd-enlace peligro" type="submit">Anular</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      {% else %}
+        <p class="text-muted px-3 pt-3 mb-0">Sin gastos este día.</p>
+      {% endfor %}
+
+      {% if not cerrada %}
+        <form class="card-body row g-2" method="post" action="{{ url_for('caja.nuevo_gasto') }}">
+          <input type="hidden" name="fecha" value="{{ fecha }}">
+          <div class="col-8">
+            <label class="form-label" for="concepto">Nuevo gasto</label>
+            <input class="form-control" id="concepto" name="concepto" maxlength="120" required placeholder="Ej. Guantes talla M">
+          </div>
+          <div class="col-4">
+            <label class="form-label" for="monto">Monto (S/)</label>
+            <input class="form-control" id="monto" name="monto" inputmode="decimal" required placeholder="0.00">
+          </div>
+          <div class="col-6">
+            <select class="form-select" name="categoria" aria-label="Categoría">
+              {% for clave, nombre in categorias.items() %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-6">
+            <select class="form-select" name="metodo" aria-label="Medio de pago">
+              {% for clave, nombre in metodos.items() %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-12"><button class="btn btn-outline-secondary btn-sm" type="submit">Registrar gasto</button></div>
+        </form>
+      {% endif %}
+    </div>
+
+    {% if caja %}
+      <div class="card mt-3">
+        <div class="card-header">{{ 'Cierre' if cerrada else 'Cerrar caja' }}</div>
+        {% if cerrada %}
+          <div class="card-body">
+            <p class="mb-0">{{ caja.notas or 'Cerrada sin notas.' }}</p>
+            {% if titular %}
+              <form class="mt-2" method="post" action="{{ url_for('caja.reabrir') }}" onsubmit="return confirm('¿Reabrir la caja de este día?')">
+                <input type="hidden" name="fecha" value="{{ fecha }}">
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Reabrir</button>
+              </form>
+            {% endif %}
+          </div>
+        {% else %}
+          <form class="card-body row g-2" method="post" action="{{ url_for('caja.cerrar') }}">
+            <input type="hidden" name="fecha" value="{{ fecha }}">
+            <div class="col-5">
+              <label class="form-label" for="contado">Efectivo contado (S/)</label>
+              <input class="form-control" id="contado" name="contado" inputmode="decimal" required placeholder="0.00">
+            </div>
+            <div class="col-7">
+              <label class="form-label" for="notas">Notas</label>
+              <input class="form-control" id="notas" name="notas" maxlength="200">
+            </div>
+            <div class="col-12"><button class="btn btn-primary btn-sm" type="submit">Cerrar caja</button></div>
+          </form>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -52,6 +52,7 @@ def _campos_del_formulario(form):
         "direccion": limpio("direccion"),
         "alergias": alergias,
         "tipo_paciente": tipo_paciente,
+        "no_contactar": form.get("no_contactar") == "1",
     }, error_doc
 
 
@@ -214,7 +215,7 @@ def detalle(paciente_id):
         .order("fecha", desc=True).execute().data or []
     )
     total_presupuestado = sum(float(t["costo"]) for t in tratamientos if t["estado"] != "cancelado")
-    total_pagado = sum(float(p["monto"]) for p in pagos)
+    total_pagado = sum(float(p["monto"]) for p in pagos if not p["anulado"])
     saldo_pendiente = round(total_presupuestado - total_pagado, 2)
 
     consentimientos = (
@@ -238,6 +239,11 @@ def detalle(paciente_id):
     )
     version_inicial = next((v for v in versiones if v["tipo"] == "inicial"), None)
     version_alta = next((v for v in versiones if v["tipo"] == "alta"), None)
+
+    controles = (
+        sel("controles", "*").eq("paciente_id", paciente_id).eq("hecho", False)
+        .order("fecha").execute().data or []
+    )
 
     periodontogramas = (
         sel("periodontogramas", "*").eq("paciente_id", paciente_id)
@@ -293,6 +299,7 @@ def detalle(paciente_id):
         version_inicial=version_inicial,
         version_alta=version_alta,
         periodontogramas=periodontogramas,
+        controles=controles,
         plan_tratamiento=plan_tratamiento,
     )
 

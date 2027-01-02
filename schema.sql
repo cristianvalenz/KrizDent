@@ -400,6 +400,151 @@ create index if not exists idx_reportes_clinica on reportes_plataforma (clinica_
 create index if not exists idx_reportes_estado  on reportes_plataforma (estado, creado_en desc);
 
 -- ---------------------------------------------------------------------
+-- 4h. CAJA DEL DÍA, GASTOS Y RECIBOS
+-- ---------------------------------------------------------------------
+-- Los módulos nuevos se agregan una sola vez a las clínicas que ya existen; si
+-- después se los quitas a una, volver a ejecutar este archivo no los repone.
+do $$
+begin
+    if to_regclass('cajas') is null then
+        update clinicas set modulos = modulos || '["caja"]'::jsonb
+         where modulos ? 'presupuestos' and not modulos ? 'caja';
+    end if;
+    if to_regclass('controles') is null then
+        update clinicas set modulos = modulos || '["seguimiento"]'::jsonb
+         where modulos ? 'pacientes' and not modulos ? 'seguimiento';
+    end if;
+end $$;
+
+-- Una caja por día. Mientras está cerrada no entran ni salen pagos de ese día.
+create table if not exists cajas (
+    id            bigserial primary key,
+    fecha         date not null,
+    monto_inicial numeric(10,2) not null default 0 check (monto_inicial >= 0),
+    cerrada       boolean not null default false,
+    esperado      numeric(10,2),                -- efectivo que debía haber al cerrar
+    contado       numeric(10,2),                -- efectivo que se contó de verdad
+    notas         text,
+    creado_en     timestamptz not null default now()
+);
+
+create table if not exists gastos (
+    id        bigserial primary key,
+    fecha     date not null default current_date,
+    concepto  text not null,
+    categoria text not null default 'otros'
+              check (categoria in ('insumos', 'laboratorio', 'servicios', 'personal', 'alquiler', 'otros')),
+    monto     numeric(10,2) not null check (monto > 0 and monto < 'NaN'),
+    metodo    text not null default 'efectivo'
+              check (metodo in ('efectivo', 'yape_plin', 'tarjeta', 'transferencia', 'otro')),
+    anulado   boolean not null default false,
+    motivo_anulacion text,
+    creado_en timestamptz not null default now()
+);
+create index if not exists idx_gastos_fecha on gastos (fecha);
+
+-- Un pago no se borra: se anula con su motivo y conserva su número de recibo.
+alter table pagos add column if not exists numero int;
+alter table pagos add column if not exists anulado boolean not null default false;
+alter table pagos add column if not exists motivo_anulacion text;
+create index if not exists idx_pagos_fecha on pagos (fecha);
+
+-- ---------------------------------------------------------------------
+-- 4i. SEGUIMIENTO
+-- ---------------------------------------------------------------------
+alter table pacientes add column if not exists no_contactar boolean not null default false;
+
+create table if not exists controles (
+    id          bigserial primary key,
+    paciente_id bigint not null references pacientes(id) on delete cascade,
+    fecha       date not null,
+    motivo      text not null,
+    hecho       boolean not null default false,
+    creado_en   timestamptz not null default now()
+);
+create index if not exists idx_controles_fecha on controles (fecha) where not hecho;
+
+-- A quién se le escribió y por qué, para no repetir el mensaje.
+create table if not exists contactos (
+    id          bigserial primary key,
+    paciente_id bigint not null references pacientes(id) on delete cascade,
+    motivo      text not null check (motivo in ('cita', 'control', 'saldo', 'cumple', 'regreso')),
+    creado_en   timestamptz not null default now()
+);
+create index if not exists idx_contactos_paciente on contactos (paciente_id, creado_en desc);
+
+-- ---------------------------------------------------------------------
+-- 4j. REGISTRO DE CAMBIOS
+-- ---------------------------------------------------------------------
+-- Lo escribe la propia base con un disparador: ninguna pantalla puede olvidarse
+-- de anotar, y el usuario del sistema no tiene permiso para modificarlo.
+-- Sin llave foránea a clinicas, para que borrar una clínica no lo impida.
+create table if not exists bitacora (
+    id             bigserial primary key,
+    clinica_id     bigint not null,
+    usuario_id     bigint,
+    usuario_nombre text,
+    accion         text not null check (accion in ('creó', 'cambió', 'eliminó', 'ingresó')),
+    tabla          text not null,
+    fila_id        bigint,
+    paciente_id    bigint,
+    antes          jsonb,
+    despues        jsonb,
+    creado_en      timestamptz not null default now()
+);
+create index if not exists idx_bitacora_fecha on bitacora (clinica_id, creado_en desc);
+
+create or replace function anotar_cambio() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+    viejo jsonb := '{}';
+    nuevo jsonb := '{}';
+    fila  jsonb;
+    que   text  := case tg_op when 'INSERT' then 'creó' when 'UPDATE' then 'cambió' else 'eliminó' end;
+    quien bigint := nullif(current_setting('app.usuario_id', true), '')::bigint;
+begin
+    if tg_op <> 'INSERT' then viejo := to_jsonb(old); end if;
+    if tg_op <> 'DELETE' then nuevo := to_jsonb(new); end if;
+    fila := case when tg_op = 'DELETE' then viejo else nuevo end;
+    if fila->>'clinica_id' is null then return null; end if;
+
+    if tg_op = 'UPDATE' then          -- solo lo que de verdad cambió
+        select coalesce(jsonb_object_agg(n.key, n.value), '{}'),
+               coalesce(jsonb_object_agg(n.key, viejo->n.key), '{}')
+          into nuevo, viejo
+          from jsonb_each(nuevo) n where n.value is distinct from viejo->n.key;
+        if nuevo = '{}' then return null; end if;
+    end if;
+
+    if tg_table_name = 'usuarios' then
+        if tg_op = 'UPDATE' and nuevo - 'ultimo_acceso' = '{}' then
+            que := 'ingresó'; quien := (fila->>'id')::bigint; viejo := '{}'; nuevo := '{}';
+        end if;
+        -- Nunca se guarda la contraseña, ni siquiera cifrada.
+        if nuevo ? 'password_hash' then nuevo := nuevo || '{"password_hash": "nueva"}'; end if;
+        viejo := viejo - 'password_hash';
+    end if;
+
+    insert into bitacora (clinica_id, usuario_id, usuario_nombre, accion, tabla, fila_id, paciente_id, antes, despues)
+    values ((fila->>'clinica_id')::bigint, quien, (select nombre from usuarios where id = quien), que,
+            tg_table_name, (fila->>'id')::bigint,
+            case when tg_table_name = 'pacientes' then (fila->>'id')::bigint
+                 else (fila->>'paciente_id')::bigint end,
+            nullif(viejo, '{}'), nullif(nuevo, '{}'));
+    return null;
+end $$;
+
+-- Número de recibo correlativo por clínica. El candado evita que dos pagos
+-- registrados a la vez reciban el mismo.
+create or replace function numerar_pago() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+    perform pg_advisory_xact_lock(7401, new.clinica_id::int);
+    select coalesce(max(numero), 0) + 1 into new.numero from pagos where clinica_id = new.clinica_id;
+    return new;
+end $$;
+
+-- ---------------------------------------------------------------------
 -- 5. ÍNDICES
 -- ---------------------------------------------------------------------
 create index if not exists idx_citas_fecha        on citas (fecha_hora);
@@ -420,7 +565,7 @@ declare
     t      text;
     kriz   bigint;
     tablas text[] := array[
-        'citas','consentimientos','historial','historial_imagenes',
+        'cajas','citas','consentimientos','contactos','controles','gastos','historial','historial_imagenes',
         'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
         'ortodoncia_aparatos','pacientes','pagos','periodontogramas','productos_almacen',
         'profesionales','recetas','trabajos_laboratorio','tratamientos'
@@ -447,6 +592,32 @@ begin
     end loop;
 end $$;
 
+create unique index if not exists idx_cajas_dia on cajas (clinica_id, fecha);
+
+-- Los pagos anteriores reciben su número en el orden en que se registraron.
+update pagos p set numero = n.orden
+  from (select id, row_number() over (partition by clinica_id order by id) as orden from pagos) n
+ where n.id = p.id and not exists (select 1 from pagos where numero is not null);
+create unique index if not exists idx_pagos_numero on pagos (clinica_id, numero);
+drop trigger if exists numerar on pagos;
+create trigger numerar before insert on pagos for each row execute function numerar_pago();
+
+do $$
+declare
+    t text;
+begin
+    foreach t in array array[
+        'cajas','citas','consentimientos','contactos','controles','gastos','historial','historial_imagenes',
+        'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
+        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','productos_almacen',
+        'profesionales','recetas','trabajos_laboratorio','tratamientos','usuarios'
+    ] loop
+        execute format('drop trigger if exists anotar on %I', t);
+        execute format('create trigger anotar after insert or update or delete on %I '
+                       'for each row execute function anotar_cambio()', t);
+    end loop;
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 6. SEGURIDAD (RLS)
 -- ---------------------------------------------------------------------
@@ -466,7 +637,7 @@ declare
     t text;
 begin
     foreach t in array array[
-        'citas','consentimientos','historial','historial_imagenes',
+        'cajas','citas','consentimientos','contactos','controles','gastos','historial','historial_imagenes',
         'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
         'ortodoncia_aparatos','pacientes','pagos','periodontogramas','productos_almacen',
         'profesionales','recetas','trabajos_laboratorio','tratamientos'
@@ -488,6 +659,12 @@ begin
             'with check (current_setting(''app.plataforma'', true) = ''si'')', t);
     end loop;
 end $$;
+
+-- El registro de cambios solo se puede leer, y solo el de la propia clínica.
+alter table bitacora enable row level security;
+drop policy if exists leer_de_mi_clinica on bitacora;
+create policy leer_de_mi_clinica on bitacora for select
+    using (clinica_id = nullif(current_setting('app.clinica_id', true), '')::bigint);
 
 -- ---------------------------------------------------------------------
 -- 7. ARCHIVOS

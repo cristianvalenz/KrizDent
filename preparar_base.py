@@ -27,15 +27,16 @@ from services.fechas import hoy
 from services.seguridad import clave_temporal
 
 USUARIO_APP = "krizdent_app"
+USUARIO_RESPALDO = "krizdent_respaldo"
 NOMBRES_DEMO = ["Lucía Demostración Ríos", "Mateo Ejemplo Salas", "Valeria Ficticia Torres",
                 "Bruno Simulado Paz", "Carmen Inventada Luna", "Diego Muestra Vega"]
 LOCAL = RAIZ / ".env.local"
 ACCESOS = RAIZ / "ACCESOS-PRUEBA.txt"
 
 
-def _clave_app() -> str:
+def _clave_de(variable: str) -> str:
     """La que ya está en .env.local, o una nueva: así repetir no corta la conexión."""
-    url = (dotenv_values(LOCAL).get("DATABASE_URL") if LOCAL.exists() else "") or ""
+    url = (dotenv_values(LOCAL).get(variable) if LOCAL.exists() else "") or ""
     return unquote(urlsplit(url).password or "") or secrets.token_urlsafe(32)
 
 
@@ -51,6 +52,16 @@ def crear_usuario_y_base(con, base: str, clave: str) -> None:
         sql.Identifier(base), sql.Identifier(USUARIO_APP)))
 
 
+def crear_usuario_respaldo(con, base: str, clave: str) -> None:
+    """Solo lee, pero de todas las clínicas: una copia tiene que estar completa."""
+    rol = sql.Identifier(USUARIO_RESPALDO)
+    existe = con.execute("select 1 from pg_roles where rolname = %s", (USUARIO_RESPALDO,)).fetchone()
+    con.execute(sql.SQL("{} role {} login nosuperuser nocreatedb nocreaterole bypassrls password {}").format(
+        sql.SQL("alter" if existe else "create"), rol, sql.Literal(clave)))
+    con.execute(sql.SQL("grant pg_read_all_data to {}").format(rol))
+    con.execute(sql.SQL("grant connect on database {} to {}").format(sql.Identifier(base), rol))
+
+
 def crear_tablas(con) -> None:
     con.execute("set local client_min_messages = warning")
     con.execute((RAIZ / "schema.sql").read_text(encoding="utf-8"))
@@ -63,6 +74,9 @@ def crear_tablas(con) -> None:
         "alter default privileges in schema public grant usage, select on sequences to {}",
     ):
         con.execute(sql.SQL(orden).format(app))
+    # El registro de cambios solo se lee, y el dinero se anula pero no se borra.
+    con.execute(sql.SQL("revoke insert, update, delete on bitacora from {}").format(app))
+    con.execute(sql.SQL("revoke delete on pagos, gastos, cajas from {}").format(app))
 
 
 def cargar_demo(con) -> None:
@@ -163,9 +177,20 @@ def cargar_recetas_demo(con) -> None:
         print(f"Recetas de prueba agregadas: {nuevas}")
 
 
-def escribir_configuracion(url: str) -> None:
+def cargar_controles_demo(con) -> None:
+    """Dos controles de prueba, solo si todavía no hay ninguno."""
+    for documento, dias, motivo in (("00000002", -3, "Revisión de profilaxis (prueba)"),
+                                    ("00000005", 2, "Ajuste de prótesis (prueba)")):
+        con.execute("insert into controles (clinica_id, paciente_id, fecha, motivo) "
+                    "select clinica_id, id, %s, %s from pacientes p where documento = %s and nombre = any(%s) "
+                    "and not exists (select 1 from controles c where c.paciente_id = p.id)",
+                    (hoy() + timedelta(days=dias), motivo, documento, NOMBRES_DEMO))
+
+
+def escribir_configuracion(url: str, url_respaldo: str) -> None:
     valores = dict(dotenv_values(LOCAL)) if LOCAL.exists() else {}
     valores["DATABASE_URL"] = url
+    valores["RESPALDO_URL"] = url_respaldo
     valores.setdefault("SECRET_KEY", secrets.token_hex(32))
     valores.setdefault("FLASK_DEBUG", "1")
     # Solo esta PC. Para entrar desde otra de la red, cambia a 0.0.0.0.
@@ -187,21 +212,24 @@ def main() -> int:
     # PGPASSWORD permite ejecutarlo sin teclear; si no está, se pide.
     clave = os.getenv("PGPASSWORD") or getpass("Contraseña del usuario postgres: ")
     datos = {"host": a.host, "port": a.port, "user": "postgres", "password": clave, "connect_timeout": 10}
-    clave_app = _clave_app()
+    clave_app, clave_respaldo = _clave_de("DATABASE_URL"), _clave_de("RESPALDO_URL")
     try:
         with psycopg.connect(dbname="postgres", autocommit=True, **datos) as con:
             crear_usuario_y_base(con, a.base, clave_app)
+            crear_usuario_respaldo(con, a.base, clave_respaldo)
         with psycopg.connect(dbname=a.base, **datos) as con:
             crear_tablas(con)
             if a.demo:
                 cargar_demo(con)
                 cargar_recetas_demo(con)
+                cargar_controles_demo(con)
     except psycopg.OperationalError as e:
         print(f"No se pudo conectar a PostgreSQL: {e}")
         return 1
 
-    escribir_configuracion(f"postgresql://{USUARIO_APP}:{quote(clave_app, safe='')}"
-                           f"@{a.host}:{a.port}/{quote(a.base, safe='')}")
+    destino = f"@{a.host}:{a.port}/{quote(a.base, safe='')}"
+    escribir_configuracion(f"postgresql://{USUARIO_APP}:{quote(clave_app, safe='')}{destino}",
+                           f"postgresql://{USUARIO_RESPALDO}:{quote(clave_respaldo, safe='')}{destino}")
     print("Base lista. Ahora abre el sistema con iniciar.bat (o: python app.py)")
     return 0
 

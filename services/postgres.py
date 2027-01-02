@@ -216,6 +216,8 @@ class BasePostgres:
         self._url = url
         self._pool = None
         self._candado = threading.Lock()
+        # Quién está usando el sistema, para el registro de cambios.
+        self.quien = lambda: None
 
     def table(self, nombre: str) -> Consulta:
         return Consulta(self, nombre, None)
@@ -248,23 +250,25 @@ class BasePostgres:
             return self._pool
 
     def transaccion(self, clinica_id):
-        return _Transaccion(self._pool or self._abrir(), clinica_id)
+        return _Transaccion(self._pool or self._abrir(), clinica_id, self.quien())
 
 
 class _Transaccion:
     """Presta una conexión y declara la clínica solo mientras dura la consulta."""
 
-    def __init__(self, pool, clinica_id):
-        self._prestamo, self._clinica = pool.connection(), clinica_id
+    def __init__(self, pool, clinica_id, usuario_id):
+        self._prestamo, self._clinica, self._usuario = pool.connection(), clinica_id, usuario_id
 
     def __enter__(self):
         conexion = self._prestamo.__enter__()
         try:
             conexion.execute(
                 "select set_config('app.clinica_id', %s, true), "
-                "set_config('app.plataforma', %s, true), set_config('TimeZone', %s, true)",
+                "set_config('app.plataforma', %s, true), set_config('app.usuario_id', %s, true), "
+                "set_config('TimeZone', %s, true)",
                 ("" if self._clinica is None else str(self._clinica),
-                 "si" if self._clinica is None else "no", ZONA))
+                 "si" if self._clinica is None else "no",
+                 "" if self._usuario is None else str(self._usuario), ZONA))
         except BaseException as e:
             self._prestamo.__exit__(type(e), e, e.__traceback__)
             raise

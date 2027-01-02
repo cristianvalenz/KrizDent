@@ -27,7 +27,7 @@ def lista():
     profesional_id = request.args.get("profesional_id") or ""
 
     consulta = (
-        sel("citas", "*, pacientes(id, nombre, telefono), profesionales(id, nombre)")
+        sel("citas", "*, pacientes(id, nombre, telefono, no_contactar), profesionales(id, nombre)")
         .gte("fecha_hora", f"{desde}T00:00:00")
         .lte("fecha_hora", f"{hasta}T23:59:59")
     )

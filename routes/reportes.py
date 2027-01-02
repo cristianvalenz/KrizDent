@@ -31,7 +31,7 @@ def index():
         return f"{MESES[int(m) - 1]} {y[2:]}"
 
     # --- Ingresos por mes (suma de pagos) -----------------------------------
-    pagos = sel("pagos", "monto, fecha").execute().data or []
+    pagos = sel("pagos", "monto, fecha").eq("anulado", False).execute().data or []
     ingresos_por_mes = defaultdict(float)
     for p in pagos:
         clave = (p["fecha"] or "")[:7]

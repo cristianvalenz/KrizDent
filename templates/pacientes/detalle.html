@@ -445,18 +445,21 @@
           {% if pagos %}
             <div class="table-responsive border-top">
               <table class="table table-sm align-middle mb-0">
-                <thead><tr><th>Pago</th><th>Método</th><th>Fecha</th><th></th></tr></thead>
+                <thead><tr><th>Recibo</th><th>Pago</th><th>Método</th><th>Fecha</th><th></th></tr></thead>
                 <tbody>
                   {% for p in pagos %}
-                    <tr>
-                      <td class="dato small">S/ {{ '%.2f' | format(p.monto) }}</td>
+                    <tr class="{{ 'kd-anulado' if p.anulado }}">
+                      <td class="dato small"><a href="{{ url_for('finanzas.recibo', pago_id=p.id) }}" target="_blank">{{ '%06d' % (p.numero or p.id) }}</a></td>
+                      <td class="dato small kd-monto">S/ {{ '%.2f' | format(p.monto) }}</td>
                       <td class="small">{{ metodos_pago.get(p.metodo, p.metodo) }}</td>
                       <td class="small text-muted">{{ p.fecha | fecha }}</td>
-                      <td class="text-end">
-                        <form method="post" action="{{ url_for('finanzas.eliminar_pago', pago_id=p.id) }}"
-                              onsubmit="return confirm('¿Eliminar este pago?')">
-                          <button class="kd-enlace peligro" type="submit">Eliminar</button>
-                        </form>
+                      <td class="text-end small">
+                        {% if p.anulado %}Anulado: {{ p.motivo_anulacion }}
+                        {% else %}
+                          <form method="post" action="{{ url_for('finanzas.anular_pago', pago_id=p.id) }}" data-pedir-motivo="¿Por qué se anula este pago?">
+                            <input type="hidden" name="motivo"><button class="kd-enlace peligro" type="submit">Anular</button>
+                          </form>
+                        {% endif %}
                       </td>
                     </tr>
                   {% endfor %}
@@ -590,7 +593,22 @@
       <!-- ================= CITAS ================= -->
       <div class="tab-pane fade" id="tab-citas" role="tabpanel" aria-labelledby="boton-citas">
         <div class="card">
-          <div class="card-header">Citas</div>
+          <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+            <span>Citas y controles</span>
+            {% if 'seguimiento' in modulos_visibles %}
+              <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#modalControl">Programar control</button>
+            {% endif %}
+          </div>
+          {% for c in controles %}
+            <div class="kd-gasto">
+              <div><strong>Control: {{ c.motivo }}</strong><div class="small text-muted">{{ c.fecha | fecha }}</div></div>
+              {% if 'seguimiento' in modulos_visibles %}
+                <form method="post" action="{{ url_for('seguimiento.control_hecho', control_id=c.id) }}">
+                  <input type="hidden" name="volver" value="ficha"><button class="btn btn-outline-secondary btn-sm" type="submit">Hecho</button>
+                </form>
+              {% endif %}
+            </div>
+          {% endfor %}
           {% if citas %}
             <div class="list-group list-group-flush">
               {% for c in citas %}
@@ -679,6 +697,34 @@
     </form>
   </div>
 </div>
+
+<!-- ================= MODAL: PROGRAMAR CONTROL ================= -->
+{% if 'seguimiento' in modulos_visibles %}
+<div class="modal fade" id="modalControl" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" action="{{ url_for('seguimiento.nuevo_control', paciente_id=paciente.id) }}">
+      <div class="modal-header">
+        <h5 class="modal-title">Programar control · {{ paciente.nombre }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-5">
+          <label class="form-label" for="fecha_control">Fecha</label>
+          <input class="form-control" type="date" id="fecha_control" name="fecha" min="{{ hoy | input_fecha }}" required>
+        </div>
+        <div class="col-md-7">
+          <label class="form-label" for="motivo_control">Motivo</label>
+          <input class="form-control" id="motivo_control" name="motivo" maxlength="120" required placeholder="Ej. Revisión de 6 meses">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary btn-sm" type="submit">Programar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
 
 <!-- ================= MODAL: NUEVO PAGO ================= -->
 <div class="modal fade" id="modalPago" tabindex="-1" aria-hidden="true">

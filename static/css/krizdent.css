@@ -241,7 +241,11 @@ a:hover { color: var(--kd-clinico-alt); }
 }
 .kd-nav a:focus-visible { outline: 2px solid var(--kd-clinico); outline-offset: -2px; }
 .kd-nav a svg { flex: 0 0 18px; }
-@media (max-height: 640px) { .kd-nav a { padding-top: 6px; padding-bottom: 6px; } }
+@media (max-height: 760px) and (min-width: 992px) {
+    .kd-nav a { padding-top: 4.5px; padding-bottom: 4.5px; }
+    .kd-marca { padding: 12px 18px 8px; }
+    .kd-sidebar-pie { padding: 6px 12px 8px; }
+}
 
 .kd-sidebar-pie {
     flex: none;
@@ -1246,3 +1250,18 @@ a:hover { color: var(--kd-clinico-alt); }
 .kd-borde-alerta { border-color: var(--kd-borde-alerta) !important; }
 .kd-texto-espera { color: var(--kd-texto-espera); }
 .list-group-item { background: var(--kd-esmalte); color: var(--kd-texto); }
+
+/* ---------- Caja, seguimiento ---------- */
+.kd-anulado { color: var(--kd-texto-3); }
+.kd-anulado .kd-monto { text-decoration: line-through; }
+.kd-gasto {
+    display: flex; justify-content: space-between; gap: 16px;
+    padding: 11px 18px; border-bottom: 1px solid var(--kd-linea-suave);
+}
+.kd-contactar {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(150px, auto);
+    gap: 6px 20px; align-items: center;
+    padding: 13px 18px; border-top: 1px solid var(--kd-linea-suave);
+}
+.kd-contactar:first-child { border-top: 0; }
+@media (max-width: 640px) { .kd-contactar { grid-template-columns: minmax(0, 1fr) auto; } .kd-contactar [data-ultimo] { grid-row: 2; } }
