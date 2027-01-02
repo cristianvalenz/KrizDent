@@ -357,11 +357,7 @@
             const caja = nodo("section", "fotos"), titulo = nodo("div", "cabeza");
             titulo.appendChild(nodo("h3", "mb-0", "Fotos y radiografías"));
             const botones = nodo("div", "d-flex gap-2");
-            const comparar = nodo("button", "btn btn-outline-secondary btn-sm", "Antes y después");
-            comparar.type = "button";
-            comparar.disabled = fotos.length < 2;
-            comparar.addEventListener("click", () => abrirComparar(fdi, fotos));
-            const subir = nodo("label", "btn btn-primary btn-sm mb-0", "Subir foto");
+            const subir = nodo("label", "btn btn-outline-secondary btn-sm mb-0", "Subir foto");
             const entrada = nodo("input", "visually-hidden");
             Object.assign(entrada, { type: "file", accept: "image/png,image/jpeg,image/webp", multiple: true });
             entrada.addEventListener("change", function () {
@@ -377,12 +373,11 @@
                     .finally(() => { if (elegida === fdi) verPieza(fdi); });
             });
             subir.appendChild(entrada);
-            botones.append(subir, comparar);
+            botones.append(subir);
             titulo.appendChild(botones);
             caja.appendChild(titulo);
-            if (fotos.length < 2) {
-                caja.appendChild(nodo("p", "kd-pista mb-0", (fotos.length ? "Hay una foto. Sube otra" : "Todavía no hay. Sube dos fotos")
-                    + " de este diente para usar «Antes y después»."));
+            if (!fotos.length) {
+                caja.appendChild(nodo("p", "kd-pista mb-0", "Son opcionales. Con dos fotos también podrás compararlas en «Antes y después»."));
             }
             if (!fotos.length) return caja;
             const tira = nodo("div", "tira");
@@ -397,17 +392,64 @@
             return caja;
         }
 
-        /** La más antigua a la izquierda y la más reciente a la derecha; se puede cambiar. */
-        function abrirComparar(fdi, fotos) {
-            const modal = document.getElementById("modalComparar");
+        // --- Antes y después ---------------------------------------------
+        /** El diente de frente y desde arriba, en un recuadro de medida = {ancho, raiz, corona, fondo}. */
+        function lamina(momento, medida) {
+            const fdi = momento.pieza, m = K.medidas(fdi), v = K.esSuperior(fdi) ? 1 : -1;
+            const espejo = K.mesialALaDerecha(fdi) ? -1 : 1;
+            const ancho = medida.ancho + 90, alto = medida.raiz + medida.corona + medida.fondo + 84;
+            const cuello = medida.raiz + 22, caras = cuello + medida.corona + 34 + medida.fondo / 2;
+            const y = n => v > 0 ? n : alto - n;
+            const poner = (n, dibujo) => `<g transform="translate(${ancho / 2} ${y(n)}) scale(${espejo} ${v})">${dibujo}</g>`;
+            const svg = crear("svg", { viewBox: `0 0 ${ancho} ${alto}`, role: "img", "aria-label": `Pieza ${fdi}: ${momento.texto}` });
+            svg.innerHTML = poner(cuello, K.frente(fdi, momento.vista)) +
+                `<path d="${formaEncia([{ x: ancho / 2, w: m.ancho / 2 + 10 }], { cuello: y(cuello), signo: v })}" fill="url(#${v > 0 ? "kdd-encia" : "kdd-encia-inf"})"/>` +
+                poner(caras, K.arriba(fdi, momento.vista));
+            return svg;
+        }
+
+        const cuando = m => m.fecha ? `${fecha(m.fecha)}, ${m.hora}` : "Al empezar";
+
+        function abrirComparar(fdi, comparar, fotos) {
+            const modal = document.getElementById("modalComparar"), { momentos, antes } = comparar;
+            const figuras = modal.querySelectorAll("figure"), cambio = modal.querySelector("[data-comparar-que]");
+            const hayDibujos = momentos.length > 1, hayFotos = fotos.length > 1;
             document.getElementById("tituloComparar").textContent = `Antes y después · Pieza ${fdi}`;
-            modal.querySelectorAll("figure").forEach(function (figura, lado) {
-                const lista = figura.querySelector("select"), img = figura.querySelector("img");
-                lista.replaceChildren(...fotos.map((f, i) => new Option(`${fecha(f.fecha)} (foto ${i + 1})`, i)));
-                lista.value = lado ? fotos.length - 1 : 0;
-                lista.onchange = () => { img.src = fotos[lista.value].url; };
-                lista.onchange();
+            const medida = {};
+            momentos.forEach(function (m) {
+                Object.entries(K.medidas(m.pieza)).forEach(([k, n]) => { medida[k] = Math.max(medida[k] || 0, n); });
             });
+
+            function mostrar(que) {
+                const lista = que === "fotos" ? fotos : momentos;
+                cambio.querySelectorAll("button").forEach(function (b) {
+                    b.classList.toggle("active", b.dataset.que === que);
+                    b.setAttribute("aria-pressed", b.dataset.que === que);
+                });
+                figuras.forEach(function (figura, lado) {
+                    const opciones = figura.querySelector("select"), lugar = figura.querySelector(".lamina");
+                    const texto = figura.querySelector(".detalle");
+                    opciones.replaceChildren(...lista.map((x, i) => new Option(
+                        que === "fotos" ? `${fecha(x.fecha)} (foto ${i + 1})` : `${cuando(x)} · ${x.texto}`, i)));
+                    opciones.value = lado ? lista.length - 1 : que === "fotos" ? 0 : antes;
+                    opciones.onchange = function () {
+                        const x = lista[opciones.value];
+                        if (que === "fotos") {
+                            const img = nodo("img");
+                            Object.assign(img, { src: x.url, alt: `Pieza ${fdi}, ${fecha(x.fecha)}` });
+                            lugar.replaceChildren(img);
+                            texto.textContent = fecha(x.fecha);
+                        } else {
+                            lugar.replaceChildren(lamina(x, medida));
+                            texto.replaceChildren(nodo("strong", "", x.texto), nodo("span", "kd-pista", cuando(x)));
+                        }
+                    };
+                    opciones.onchange();
+                });
+            }
+            cambio.hidden = !(hayDibujos && hayFotos);
+            cambio.querySelectorAll("button").forEach(b => { b.onclick = () => mostrar(b.dataset.que); });
+            mostrar(hayDibujos ? "dibujos" : "fotos");
             bootstrap.Modal.getOrCreateInstance(modal).show();
         }
 
@@ -465,7 +507,12 @@
                     const volver = nodo("button", "btn btn-outline-secondary btn-sm", "Elegir otro diente");
                     volver.type = "button";
                     volver.addEventListener("click", () => svg.scrollIntoView({ behavior: "smooth", block: "center" }));
+                    const comparar = nodo("button", "btn btn-primary btn-sm", "Antes y después");
+                    comparar.type = "button";
+                    comparar.disabled = d.comparar.momentos.length < 2 && d.fotos.length < 2;
+                    comparar.addEventListener("click", () => abrirComparar(fdi, d.comparar, d.fotos));
                     const acciones = nodo("div", "d-flex flex-wrap gap-2");
+                    acciones.append(comparar);
                     if (veCuenta) acciones.append(otro);
                     acciones.append(volver);
                     cabeza.appendChild(acciones);
@@ -473,7 +520,10 @@
                     cuerpo.append(seccion("Estado actual", hallazgos, "Sin nada marcado."));
                     if (veCuenta) cuerpo.append(seccion("Tratamientos", tratamientos, "Ninguno en el presupuesto."));
                     cuerpo.append(seccion("Cambios", historia, "Sin cambios anotados."));
-                    panel.replaceChildren(cabeza, seccionFotos(fdi, d.fotos), cuerpo);
+                    const pista = nodo("p", "kd-pista", comparar.disabled
+                        ? "«Antes y después» se activa apenas marques algo en este diente, por ejemplo una caries."
+                        : "«Antes y después» compara cómo estaba este diente y cómo está ahora.");
+                    panel.replaceChildren(cabeza, pista, cuerpo, seccionFotos(fdi, d.fotos));
                     if (bajar) mostrarPanel();
                 })
                 .catch(function () {

@@ -173,3 +173,104 @@ def historia(paciente_id, pieza: int) -> list:
                 textos.append("Con perno" if nuevo["con_perno"] else "Sin perno")
         salida += [{"fecha": dia, "texto": t, "quien": f["usuario_nombre"] or ""} for t in textos]
     return salida[:20]
+
+
+def _piezas_con_cambios(paciente_id) -> tuple:
+    """(registro del paciente, del más reciente al más antiguo; filas de hoy por (tabla, id))"""
+    registro = (sel("bitacora", "*").eq("paciente_id", paciente_id)
+                .in_("tabla", ["odontograma", "odontograma_caras", "pacientes"])
+                .order("id", desc=True).limit(2000).execute().data or [])
+    hoy_ = {(t, f["id"]): f for t in ("odontograma", "odontograma_caras")
+            for f in sel(t, "*").eq("paciente_id", paciente_id).execute().data or []}
+    return registro, hoy_
+
+
+def _momentos(pieza: int, registro: list, filas_hoy: dict) -> list:
+    """
+    Cómo estuvo un diente en cada momento, del más antiguo al más reciente. Parte
+    de lo que hay hoy y deshace los cambios anotados, uno por uno: así también
+    sirve para lo que se marcó antes de que existiera el registro.
+    """
+    filas = {clave: dict(f) for clave, f in filas_hoy.items()}
+
+    def retrato(cuando) -> dict:
+        info, caras = {"estado": "sano", "perno": False, "endodoncia": ""}, {}
+        for (tabla, _), f in filas.items():
+            if f.get("pieza") != pieza:
+                continue
+            if tabla == "odontograma_caras":
+                if f["estado"] != "sano":
+                    caras[f["cara"]] = f["estado"]
+            else:
+                info = {"estado": f["estado"], "perno": bool(f.get("con_perno")),
+                        "endodoncia": f.get("endodoncia") or ""}
+        if info["estado"] in ESTADOS_CARA and info["estado"] != "sano":
+            info, caras = {**info, "estado": "sano"}, {"oclusal": info["estado"]}   # marcas de antes, sin cara
+        vista = {**info, "caras": {c: caras[c] for c in CARAS_PIEZA if c in caras} if info["estado"] == "sano" else {}}
+        return {"pieza": pieza, "cuando": cuando, "vista": vista}
+
+    salida, reinicio = [], None
+    for f in registro:
+        if f["tabla"] not in ("odontograma", "odontograma_caras"):
+            continue
+        clave, cuando = (f["tabla"], f["fila_id"]), datetime.fromisoformat(str(f["creado_en"]))
+        # Un reinicio borra muchas filas: es un solo momento, no uno por fila.
+        junto = f["accion"] == "eliminó" and reinicio and (reinicio - cuando).total_seconds() < 5
+        reinicio = cuando if f["accion"] == "eliminó" else None
+        nuevo = retrato(cuando)
+        if not junto and (not salida or salida[-1]["vista"] != nuevo["vista"]):
+            salida.append(nuevo)
+        elif not junto:
+            salida[-1]["cuando"] = cuando       # ese estado ya venía de antes
+        if f["accion"] == "creó":
+            filas.pop(clave, None)
+        else:
+            filas[clave] = {**filas.get(clave, {}), **(f["antes"] or {})}
+    primero = retrato(None)
+    if salida and salida[-1]["vista"] == primero["vista"]:
+        salida.pop()
+    return (salida + [primero])[::-1]
+
+
+def _salio_el(paciente: dict, pieza: int, registro: list):
+    """Cuándo se marcó que el permanente reemplazó al de leche, o None."""
+    for f in registro:
+        nuevo = (f["despues"] or {}).get("permanentes") if f["tabla"] == "pacientes" else None
+        if nuevo is not None and pieza in nuevo:
+            antes = permanentes({**paciente, "permanentes": (f["antes"] or {}).get("permanentes")})
+            if pieza not in antes:
+                return datetime.fromisoformat(str(f["creado_en"]))
+    return None
+
+
+def antes_y_despues(paciente: dict, pieza: int) -> dict:
+    """
+    {"momentos": [{pieza, fecha, hora, texto, vista}], "antes": n}, para comparar
+    los dibujos. En la dentición mixta, un permanente empieza por el diente de
+    leche que reemplazó. «antes» es el momento que se propone a la izquierda.
+    """
+    registro, filas_hoy = _piezas_con_cambios(paciente["id"])
+    lista = _momentos(pieza, registro, filas_hoy)
+    if paciente.get("tipo_paciente") == "mixta" and pieza < 51 and pieza % 10 <= 5:
+        salio, leche = _salio_el(paciente, pieza, registro), _momentos(pieza + 40, registro, filas_hoy)
+        if salio or len(leche) > 1:
+            lista[0]["cuando"] = lista[0]["cuando"] or salio
+            lista = leche + lista
+
+    salida, por_tratar = [], []
+    for m in lista:
+        v, cuando = m["vista"], m["cuando"] and m["cuando"].astimezone(LIMA)
+        textos = [t for t, _ in descripcion(m["pieza"], v, v["caras"])]
+        vacio = "Sin nada marcado"
+        if lista[0]["pieza"] != pieza:
+            vacio = "Diente de leche" if m["pieza"] >= 51 else "Diente permanente"
+        salida.append({"pieza": m["pieza"], "vista": v, "texto": ". ".join(textos) or vacio, "sano": not textos,
+                       "fecha": cuando and cuando.date().isoformat(), "hora": cuando and cuando.strftime("%H:%M")})
+        por_tratar.append(sum(e in SUGERENCIA for e in (*v["caras"].values(), v["estado"]))
+                          + (v["endodoncia"] == "pendiente"))
+
+    # Se propone el momento con más por tratar desde la última vez que estuvo sin marcas.
+    ultimo = len(salida) - 1
+    limpio = max((i for i in range(ultimo) if salida[i]["sano"]), default=0)
+    opciones = range(limpio + 1, ultimo) if limpio + 1 < ultimo else range(limpio, max(ultimo, 1))
+    return {"momentos": salida, "antes": max(opciones, key=lambda i: por_tratar[i])}

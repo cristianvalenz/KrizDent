@@ -17,7 +17,7 @@ from flask import Blueprint, abort, jsonify, request
 from services.constantes import (ARCADAS, CARAS_PIEZA, ENDODONCIA, ESTADOS_CARA,
                                   ESTADOS_ORTODONCIA, ESTADOS_PIEZA,
                                   ESTADOS_TRATAMIENTO, TIPOS_ORTODONCIA)
-from services.dientes import (PIEZAS_VALIDAS, filas, fotos, hallazgos,
+from services.dientes import (PIEZAS_VALIDAS, antes_y_despues, filas, fotos, hallazgos,
                               historia, leer, permanentes)
 from services.fechas import hoy
 from services.auth import dele, ins, puede, requiere_titular, sel, upd, ups
@@ -37,6 +37,9 @@ def ver_pieza(paciente_id, pieza):
     """Todo lo de un diente: hallazgos con precio sugerido, tratamientos y cambios."""
     if pieza not in PIEZAS_VALIDAS:
         abort(404)
+    paciente = sel("pacientes", "*").eq("id", paciente_id).limit(1).execute().data
+    if not paciente:
+        abort(404)
     piezas, caras = leer(paciente_id)
     clave = str(pieza)
     precios = (sel("precios", "nombre, precio").eq("activo", True).execute().data or []
@@ -52,6 +55,7 @@ def ver_pieza(paciente_id, pieza):
                           "estado": ESTADOS_TRATAMIENTO[t["estado"]]} for t in tratamientos],
         "historia": historia(paciente_id, pieza),
         "fotos": fotos(paciente_id, pieza),
+        "comparar": antes_y_despues(paciente[0], pieza),
     })
 
 

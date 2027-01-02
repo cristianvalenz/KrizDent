@@ -922,14 +922,21 @@
         <h5 class="modal-title" id="tituloComparar"></h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
-      <div class="modal-body kd-comparar">
+      <div class="modal-body">
+        <div class="btn-group btn-group-sm mb-3" role="group" aria-label="Qué comparar" data-comparar-que hidden>
+          <button class="btn btn-outline-secondary" type="button" data-que="dibujos">Dibujos</button>
+          <button class="btn btn-outline-secondary" type="button" data-que="fotos">Fotos</button>
+        </div>
+        <div class="kd-comparar">
         {% for lado in ["Antes", "Después"] %}
           <figure>
             <figcaption><label for="comparar-{{ loop.index0 }}">{{ lado }}</label>
-              <select class="form-select form-select-sm w-auto" id="comparar-{{ loop.index0 }}"></select></figcaption>
-            <img alt="{{ lado }}">
+              <select class="form-select form-select-sm" id="comparar-{{ loop.index0 }}"></select></figcaption>
+            <div class="lamina"></div>
+            <p class="detalle"></p>
           </figure>
         {% endfor %}
+        </div>
       </div>
     </div>
   </div>

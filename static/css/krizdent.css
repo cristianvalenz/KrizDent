@@ -453,7 +453,7 @@ a:hover { color: var(--kd-clinico-alt); }
 .kd-panel-diente .fila > :last-child:not(:first-child) { flex: none; }
 .kd-panel-diente .fila strong { font-weight: 600; }
 .kd-panel-diente { scroll-margin-top: 16px; }
-.kd-panel-diente .fotos { margin-bottom: 18px; }
+.kd-panel-diente .fotos { margin-top: 18px; }
 .kd-panel-diente .tira { display: flex; flex-wrap: wrap; gap: 10px; }
 .kd-panel-diente .tira a { text-decoration: none; text-align: center; }
 .kd-panel-diente .tira img {
@@ -461,12 +461,18 @@ a:hover { color: var(--kd-clinico-alt); }
     border: 1px solid var(--kd-mineral); border-radius: 5px; background: #0E1A22;
 }
 
-/* Antes y después: dos fotos del mismo diente, lado a lado */
-.kd-comparar { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.kd-comparar figure { margin: 0; }
-.kd-comparar figcaption { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: 600; }
-.kd-comparar img { display: block; width: 100%; height: min(62vh, 560px); object-fit: contain; background: #0E1A22; border-radius: 5px; }
-@media (max-width: 575px) { .kd-comparar { grid-template-columns: 1fr; } .kd-comparar img { height: 34vh; } }
+/* Antes y después: el mismo diente en dos momentos, en dibujo o en foto */
+.kd-comparar { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.kd-comparar figure { margin: 0; min-width: 0; }
+.kd-comparar figcaption { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; font-weight: 600; }
+.kd-comparar figcaption select { flex: 1; min-width: 0; }
+.kd-comparar .lamina { border: 1px solid var(--kd-mineral); border-radius: 6px; overflow: hidden; }
+.kd-comparar .lamina > * { display: block; width: 100%; height: min(56vh, 480px); object-fit: contain; }
+.kd-comparar .lamina svg { padding: 10px; background: #FFFFFF; }
+.kd-comparar .lamina img { background: #0E1A22; }
+.kd-comparar .detalle { margin: 10px 0 0; }
+.kd-comparar .detalle strong { display: block; font-weight: 600; }
+@media (max-width: 575px) { .kd-comparar { gap: 12px; } .kd-comparar figcaption { display: block; } .kd-comparar .lamina > * { height: 42vh; } }
 
 .kd-eje-central { stroke: #C6D0D6; stroke-width: 1.6; stroke-dasharray: 7 7; fill: none; }
 

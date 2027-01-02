@@ -150,6 +150,12 @@ class Sistema(unittest.TestCase):
         self.assertEqual(diente["hallazgos"][1]["precio"], 420)
         self.assertEqual([h["texto"] for h in diente["historia"]],
                          ["Endodoncia por hacer", "Obturado (mesial)", "Caries (mesial)"])
+        # El antes y después sale solo de lo marcado, y propone el momento con más por tratar.
+        comparar = diente["comparar"]
+        self.assertEqual([m["texto"] for m in comparar["momentos"]],
+                         ["Sin nada marcado", "Caries: mesial", "Obturado: mesial", "Obturado: mesial. Endodoncia por hacer"])
+        self.assertEqual((comparar["antes"], comparar["momentos"][0]["fecha"]), (1, None))
+        self.assertEqual(comparar["momentos"][1]["vista"]["caras"], {"mesial": "caries"})
         for color in ("black", "white"):
             self.post(c, f"/historial/{pid}/foto", esperado=(200,), data={
                 "pieza": "13", "imagenes": (io.BytesIO(_png(color)), "antes.png")})
@@ -172,6 +178,21 @@ class Sistema(unittest.TestCase):
         self.assertEqual(filas["sin_salir"], [17, 27, 37, 47])
         self.assertEqual(cambio(15, False)["filas"]["superior"][2], 55)
         cambio(18, True, 400)
+        # Un permanente empieza por el diente de leche que reemplazó.
+        for pieza, estado in ((55, "caries"), (55, "obturado")):
+            self.post(c, f"/odontograma/{pid}/cara", esperado=(200,),
+                      json={"pieza": pieza, "cara": "distal", "estado": estado})
+        comparar = lambda p: c.get(f"/odontograma/{pid}/pieza/{p}").get_json()["comparar"]
+        self.assertEqual([m["texto"] for m in comparar(55)["momentos"]],
+                         ["Sin nada marcado", "Caries: distal", "Obturado: distal"])
+        cambio(55, True)
+        recambio = comparar(15)
+        self.assertEqual([(m["pieza"], m["texto"]) for m in recambio["momentos"]],
+                         [(55, "Diente de leche"), (55, "Caries: distal"), (55, "Obturado: distal"),
+                          (15, "Diente permanente")])
+        self.assertEqual(recambio["antes"], 1)
+        self.assertIsNotNone(recambio["momentos"][3]["fecha"])
+        cambio(15, False)
         self.assertIn("estado", c.get(f"/pacientes/{pid}").get_data(as_text=True))
         self.assertEqual(c.get(f"/pacientes/{pid}/historial/pdf").status_code, 200)
         raiz("update pacientes set tipo_paciente='adulto' where id=%s returning id" % pid)
@@ -245,6 +266,24 @@ class Sistema(unittest.TestCase):
         self.assertEqual(ajeno.get(url).status_code, 404)
         self.assertEqual(ajeno.get(f"/pacientes/{pid}").status_code, 404)
         self.assertNotIn("Ñandú", ajeno.get("/pacientes/").get_data(True))
+
+    def test_c_reinicio_y_marcas_sin_registro(self):
+        c = self.entrar("krizdent")
+        pid = raiz("insert into pacientes (clinica_id, nombre) select min(id), 'Reinicio' from clinicas returning id")[0][0]
+        momentos = lambda p: c.get(f"/odontograma/{pid}/pieza/{p}").get_json()["comparar"]
+        self.assertEqual(len(momentos(36)["momentos"]), 1)
+        for cara in ("mesial", "distal"):
+            self.post(c, f"/odontograma/{pid}/cara", json={"pieza": 36, "cara": cara, "estado": "caries"})
+        self.post(c, f"/odontograma/{pid}/reiniciar")
+        m = momentos(36)
+        self.assertEqual([x["texto"] for x in m["momentos"]],
+                         ["Sin nada marcado", "Caries: mesial", "Caries: mesial, distal", "Sin nada marcado"])
+        self.assertEqual(m["antes"], 2)
+        # Lo que se marcó cuando aún no había registro cuenta como el punto de partida.
+        self.post(c, f"/odontograma/{pid}", json={"pieza": 46, "estado": "corona_mala"})
+        raiz("delete from bitacora where paciente_id=%s and tabla='odontograma'", pid)
+        self.post(c, f"/odontograma/{pid}", json={"pieza": 46, "estado": "corona_buena"})
+        self.assertEqual([x["vista"]["estado"] for x in momentos(46)["momentos"]], ["corona_mala", "corona_buena"])
 
     def test_4_caja_y_pagos(self):
         from services.fechas import hoy
