@@ -3,6 +3,7 @@
 from flask import Blueprint, Response, abort, jsonify, render_template, request, url_for
 
 from services.receta_pdf import generar_receta_pdf
+from services.fechas import hoy
 from services.auth import ins, sel
 
 
@@ -50,6 +51,7 @@ def nueva(paciente_id):
         creada = ins("recetas", {
             "paciente_id": paciente_id,
             "contenido": contenido,
+            "fecha": hoy().isoformat(),
             "odontologo_nombre": (request.form.get("odontologo_nombre") or "").strip() or None,
             "odontologo_cop": (request.form.get("odontologo_cop") or "").strip() or None,
         }).execute().data[0]

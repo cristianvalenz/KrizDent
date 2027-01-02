@@ -3,6 +3,7 @@
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from services.constantes import ESTADOS_TRATAMIENTO, METODOS_PAGO
+from services.fechas import hoy
 from services.auth import dele, ins, sel, upd
 
 
@@ -82,6 +83,7 @@ def nuevo_tratamiento(paciente_id):
         "paciente_id": paciente_id,
         "descripcion": descripcion,
         "costo": costo,
+        "fecha": hoy().isoformat(),
         "estado": request.form.get("estado") or "pendiente",
         "profesional_id": int(profesional_id) if profesional_id else None,
         "pieza": int(pieza) if pieza else None,
@@ -130,6 +132,7 @@ def nuevo_pago(paciente_id):
         "paciente_id": paciente_id,
         "tratamiento_id": int(tratamiento_id) if tratamiento_id else None,
         "monto": monto,
+        "fecha": hoy().isoformat(),
         "metodo": request.form.get("metodo") if request.form.get("metodo") in METODOS_PAGO else "efectivo",
         "notas": (request.form.get("notas") or "").strip() or None,
     }).execute()

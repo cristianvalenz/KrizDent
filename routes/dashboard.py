@@ -1,10 +1,11 @@
 """Panel principal: cifras del día, próximas citas, ventas y alertas."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, render_template
 
 from services.auth import puede, sel
+from services.fechas import hoy as hoy_lima
 
 
 bp = Blueprint("dashboard", __name__)
@@ -64,8 +65,10 @@ def _resumen_ventas(hoy: date) -> dict:
 
 @bp.route("/panel")
 def index():
-    hoy = datetime.now(timezone.utc).date()
-    inicio_hoy = datetime.combine(hoy, datetime.min.time(), tzinfo=timezone.utc)
+    # Sin zona horaria a propósito: las citas se guardan con la hora tal como se
+    # escribió, y así se comparan igual con las dos bases de datos.
+    hoy = hoy_lima()
+    inicio_hoy = datetime.combine(hoy, datetime.min.time())
     fin_hoy = inicio_hoy + timedelta(days=1)
     fin_semana = inicio_hoy + timedelta(days=7)
 
@@ -123,7 +126,7 @@ def index():
                                  "tiene_vencimiento, fecha_vencimiento, estado, nota_estado")
         .eq("activo", True).execute().data or []
     )
-    hoy_fecha = date.today()
+    hoy_fecha = hoy
     alertas_stock_bajo, alertas_vencimiento, alertas_mal_estado = [], [], []
     for p in productos:
         if p.get("estado") == "mal_estado":

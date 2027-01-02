@@ -1,11 +1,12 @@
 """Agenda: registro de citas, listado por día/semana y cambio de estado."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from flask import (Blueprint, abort, flash, redirect, render_template, request,
                    url_for)
 
 from services.constantes import ESTADOS_CITA
+from services.fechas import hoy as hoy_lima
 from services.auth import dele, ins, sel, upd
 
 
@@ -19,7 +20,7 @@ def lista():
     Filtros por querystring: ?desde=2026-03-01&hasta=2026-03-31&estado=pendiente
     Por defecto muestra desde hoy hasta 14 días adelante.
     """
-    hoy = datetime.now().date()
+    hoy = hoy_lima()
     desde = request.args.get("desde") or hoy.isoformat()
     hasta = request.args.get("hasta") or (hoy + timedelta(days=14)).isoformat()
     estado = request.args.get("estado") or ""
@@ -155,7 +156,7 @@ def marcar_recordatorio(cita_id):
 @bp.route("/calendario")
 def calendario():
     """Vista mensual. ?mes=2026-03, si no se indica usa el mes actual."""
-    hoy = datetime.now().date()
+    hoy = hoy_lima()
     mes_param = request.args.get("mes")
     try:
         anio, mes = (int(x) for x in mes_param.split("-")) if mes_param else (hoy.year, hoy.month)

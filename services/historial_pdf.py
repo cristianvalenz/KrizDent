@@ -23,6 +23,7 @@ from reportlab.platypus import (BaseDocTemplate, Frame, HRFlowable,
 from services.auth import datos_clinica, logo_clinica
 from services.constantes import TIPOS_MORDIDA, TIPOS_PACIENTE
 from services.documentos import TIPOS_DOCUMENTO
+from services.fechas import ahora
 from services.filtros import edad as _texto_edad
 from services.filtros import fecha as _texto_fecha
 from services.odontograma_pdf import dibujar_odontograma, leyenda_odontograma
@@ -112,7 +113,7 @@ def _encabezado_pie(paciente):
         # Pie de página
         c.setFont("Helvetica", 7.5)
         c.setFillColor(GRIS)
-        generado = datetime.now().strftime("%d/%m/%Y %H:%M")
+        generado = ahora().strftime("%d/%m/%Y %H:%M")
         c.drawString(margen, margen - 18, f"Generado el {generado}  ·  Paciente: {paciente.get('nombre', '')}")
         c.drawRightString(ancho - margen, margen - 18, f"Página {c.getPageNumber()}")
         c.restoreState()

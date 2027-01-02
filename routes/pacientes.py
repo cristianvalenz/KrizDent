@@ -10,7 +10,7 @@ from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
                                   TIPOS_PACIENTE)
 from services.documentos import TIPOS_DOCUMENTO, validar_documento
 from services.historial_pdf import generar_historial_pdf
-from services.auth import ins, sel, upd
+from services.auth import contiene, ins, sel, upd
 
 
 bp = Blueprint("pacientes", __name__, url_prefix="/pacientes")
@@ -62,10 +62,7 @@ def lista():
     if not incluir_inactivos:
         consulta = consulta.eq("activo", True)
     if q:
-        # or_ arma un OR de PostgREST: nombre ILIKE %q% OR documento ILIKE %q% ...
-        consulta = consulta.or_(
-            f"nombre.ilike.%{q}%,documento.ilike.%{q}%,telefono.ilike.%{q}%"
-        )
+        consulta = contiene(consulta, ("nombre", "documento", "telefono"), q)
 
     pacientes = consulta.order("nombre").execute().data or []
     return render_template(

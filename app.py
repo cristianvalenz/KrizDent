@@ -8,16 +8,18 @@ Ejecutar con:  python app.py
 import os
 from datetime import timedelta
 
-from dotenv import load_dotenv
 from flask import Flask, render_template
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-# Carga las variables del archivo .env ANTES de importar cualquier módulo
-# que las necesite (services/supabase_client.py lee SUPABASE_URL al importarse).
-load_dotenv()
+from services.entorno import cargar as cargar_entorno
+
+# Carga las variables de .env.local y .env ANTES de importar cualquier módulo
+# que las necesite (services/base.py elige la base de datos al importarse).
+cargar_entorno()
 
 from routes.admin import bp as admin_bp                    # noqa: E402
 from routes.almacen import bp as almacen_bp                # noqa: E402
+from routes.archivos import bp as archivos_bp              # noqa: E402
 from routes.auth import bp as auth_bp                      # noqa: E402
 from routes.citas import bp as citas_bp                    # noqa: E402
 from routes.consentimientos import bp as consentimientos_bp  # noqa: E402
@@ -76,6 +78,7 @@ def crear_app() -> Flask:
     # Cada módulo del sistema vive en su propio blueprint.
     app.register_blueprint(publico_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(archivos_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(pacientes_bp)
@@ -130,7 +133,7 @@ if __name__ == "__main__":
     # host="0.0.0.0" permite que la segunda persona del consultorio entre
     # desde otra PC de la misma red usando http://IP-DE-ESTA-PC:5000
     app.run(
-        host="0.0.0.0",
+        host=os.getenv("HOST", "0.0.0.0"),
         port=int(os.getenv("PORT", 5000)),
         debug=os.getenv("FLASK_DEBUG", "0") == "1",
         # El depurador web permite ejecutar código desde el navegador, y la app

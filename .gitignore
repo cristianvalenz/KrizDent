@@ -1,4 +1,8 @@
 .env
+.env.local
+ACCESOS-PRUEBA.txt
+# Radiografías y firmas: datos de salud, nunca a GitHub.
+/archivos/
 __pycache__/
 *.pyc
 .venv/

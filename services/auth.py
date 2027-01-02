@@ -21,8 +21,9 @@ from flask import abort, flash, g, redirect, render_template, request, session, 
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from services.constantes import MODULO_DE_BLUEPRINT, MODULOS
+from services.fechas import hoy
 from services.seguridad import huella_de_clave
-from services.supabase_client import sb
+from services.base import sb
 
 # Endpoints que se pueden ver sin haber iniciado sesión.
 LIBRES = {"auth.entrar", "publico.inicio", "static"}
@@ -168,20 +169,16 @@ def logo_clinica():
     porque el logo tardó. Se cachea por petición porque el encabezado se
     vuelve a pintar en cada página del PDF.
     """
-    from urllib.request import urlopen                # import local: solo lo usa el PDF
+    from services.storage import leer, ruta_de_url     # import local: solo lo usa el PDF
 
     if "logo_bytes" in g:
         return g.logo_bytes
 
     g.logo_bytes = None
-    actual = clinica_actual()
-    url = (actual or {}).get("logo_url")
-    if url and not url.lower().split("?")[0].endswith(".svg"):
-        try:
-            with urlopen(url, timeout=4) as respuesta:
-                g.logo_bytes = respuesta.read()
-        except Exception:
-            g.logo_bytes = None
+    ruta = ruta_de_url((clinica_actual() or {}).get("logo_url"))
+    if ruta and not ruta.endswith(".svg"):
+        encontrado = leer(ruta)
+        g.logo_bytes = encontrado[0] if encontrado else None
     return g.logo_bytes
 
 
@@ -222,7 +219,7 @@ def suscripcion_vigente(clinica: dict) -> bool:
         return True                      # sin fecha = sin vencimiento
     if isinstance(vence, str):
         vence = date.fromisoformat(vence)
-    return vence >= date.today()
+    return vence >= hoy()
 
 
 # ---------------------------------------------------------------------
@@ -261,7 +258,7 @@ def registrar_guardia(app):
 
         # El superadministrador solo administra la plataforma.
         if usuario["rol"] == "superadmin":
-            if blueprint == "admin":
+            if blueprint in ("admin", "archivos"):     # archivos: solo los logos
                 return None
             return redirect(url_for("admin.clinicas"))
 
@@ -333,9 +330,31 @@ def requiere_superadmin(vista):
 # Consultas con aislamiento automático
 # ---------------------------------------------------------------------
 
+def _tabla(tabla: str):
+    """
+    La tabla, ya declarada para la clínica de la sesión. Con PostgreSQL la base
+    aplica además sus propias políticas (RLS) con ese dato; con Supabase, que
+    entra con la llave de servicio, el filtro es el de estos ayudantes.
+    """
+    por_clinica = getattr(sb, "para_clinica", None)
+    return (por_clinica(clinica_id()) if por_clinica else sb).table(tabla)
+
+
+def contiene(consulta, columnas, texto: str):
+    """Filtra las filas que contienen el texto en alguna de las columnas."""
+    limpio = texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    patron = f"%{limpio}%"
+    if hasattr(consulta, "alguna_ilike"):
+        return consulta.alguna_ilike(columnas, patron)
+    # En Supabase el valor va entre comillas: sin ellas, buscar «Pérez, Ana» se
+    # leería como dos condiciones y fallaría.
+    citado = patron.replace("\\", "\\\\").replace('"', '\\"')
+    return consulta.or_(",".join(f'{c}.ilike."{citado}"' for c in columnas))
+
+
 def sel(tabla: str, columnas: str = "*", **kw):
     """SELECT ya filtrado por la clínica de la sesión."""
-    return sb.table(tabla).select(columnas, **kw).eq("clinica_id", clinica_id())
+    return _tabla(tabla).select(columnas, **kw).eq("clinica_id", clinica_id())
 
 
 # Columnas que apuntan a otra tabla de la clínica.
@@ -373,7 +392,7 @@ def ins(tabla: str, datos):
         datos = [{**fila, "clinica_id": cid} for fila in datos]
     else:
         datos = {**datos, "clinica_id": cid}
-    return sb.table(tabla).insert(datos)
+    return _tabla(tabla).insert(datos)
 
 
 def ups(tabla: str, datos, **kw):
@@ -389,15 +408,15 @@ def ups(tabla: str, datos, **kw):
         datos = [{**fila, "clinica_id": cid} for fila in datos]
     else:
         datos = {**datos, "clinica_id": cid}
-    return sb.table(tabla).upsert(datos, **kw)
+    return _tabla(tabla).upsert(datos, **kw)
 
 
 def upd(tabla: str, datos: dict):
     """UPDATE que solo puede tocar filas de la clínica de la sesión."""
     _comprobar_referencias(datos)
-    return sb.table(tabla).update(datos).eq("clinica_id", clinica_id())
+    return _tabla(tabla).update(datos).eq("clinica_id", clinica_id())
 
 
 def dele(tabla: str):
     """DELETE que solo puede borrar filas de la clínica de la sesión."""
-    return sb.table(tabla).delete().eq("clinica_id", clinica_id())
+    return _tabla(tabla).delete().eq("clinica_id", clinica_id())

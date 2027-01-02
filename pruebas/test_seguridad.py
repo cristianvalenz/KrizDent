@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # Valores ficticios fijados antes de importar la app: load_dotenv() no pisa lo
 # que ya existe, así que nunca se usan las credenciales reales.
 os.environ.update(
+    DATABASE_URL="",
     SUPABASE_URL="https://ejemplo.supabase.co",
     SUPABASE_KEY="eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoieCJ9.abc",
     SECRET_KEY="x1" * 20, FLASK_DEBUG="1", PROXY_CONFIABLE="0",

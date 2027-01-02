@@ -16,7 +16,8 @@ from datetime import date
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from services.constantes import CATEGORIAS_ALMACEN, ESTADOS_ARTICULO, TIPOS_MOVIMIENTO, UNIDADES_MEDIDA
-from services.auth import ins, sel, upd
+from services.fechas import hoy as hoy_lima
+from services.auth import contiene, ins, sel, upd
 
 
 bp = Blueprint("almacen", __name__, url_prefix="/almacen")
@@ -36,11 +37,11 @@ def lista():
     if categoria in CATEGORIAS_ALMACEN:
         consulta = consulta.eq("categoria", categoria)
     if q:
-        consulta = consulta.ilike("nombre", f"%{q}%")
+        consulta = contiene(consulta, ("nombre",), q)
 
     productos = consulta.order("nombre").execute().data or []
 
-    hoy = date.today()
+    hoy = hoy_lima()
     for p in productos:
         p["stock_bajo"] = p["stock_minimo"] is not None and float(p["stock_actual"]) <= float(p["stock_minimo"])
         if p["tiene_vencimiento"] and p["fecha_vencimiento"]:

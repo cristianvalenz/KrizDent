@@ -15,7 +15,7 @@ from services.auth import (buscar_cuentas, clave_correcta, cerrar_sesion,
 from services.constantes import MODULOS
 from services.seguridad import (LARGO_MINIMO_CLAVE, huella_de_clave, intentos,
                                 problema_de_clave, ruta_interna, topes_de_ingreso)
-from services.supabase_client import sb
+from services.base import sb
 
 
 bp = Blueprint("auth", __name__)

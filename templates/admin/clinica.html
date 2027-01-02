@@ -26,7 +26,7 @@
           <div class="col-12 d-flex align-items-start gap-3">
             <div class="kd-logo-previa">
               {% if clinica.logo_url %}
-                <img src="{{ clinica.logo_url }}" alt="Logo de {{ clinica.nombre }}">
+                <img src="{{ clinica.logo_url | url_privada }}" alt="Logo de {{ clinica.nombre }}">
               {% else %}
                 <span>{{ clinica.nombre | iniciales }}</span>
               {% endif %}

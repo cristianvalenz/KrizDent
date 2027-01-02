@@ -21,14 +21,14 @@ Ejemplos:
 import sys
 from getpass import getpass
 
-from dotenv import load_dotenv
+from services.entorno import cargar
 
-load_dotenv()
+cargar()
 
 from services.auth import buscar_cuentas, hashear         # noqa: E402
 from services.constantes import MODULOS    # noqa: E402
 from services.seguridad import problema_de_clave          # noqa: E402
-from services.supabase_client import sb    # noqa: E402
+from services.base import sb    # noqa: E402
 
 
 def _buscar(acceso: str):

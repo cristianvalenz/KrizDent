@@ -17,7 +17,7 @@ from services.auth import (buscar_cuentas, clinica_actual, clinica_id, hashear,
                            requiere_titular, usuario_actual)
 from services.constantes import ESTADOS_REPORTE, MODULOS, TIPOS_REPORTE
 from services.seguridad import LARGO_MINIMO_CLAVE, problema_de_clave
-from services.supabase_client import sb
+from services.base import sb
 
 bp = Blueprint("equipo", __name__, url_prefix="/equipo")
 

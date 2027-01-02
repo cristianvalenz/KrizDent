@@ -1,0 +1,236 @@
+"""
+Recorre el sistema con un PostgreSQL de verdad. Crea y borra su propia base
+(krizdent_pruebas_auto); no toca la base krizdent.
+
+    PGPASSWORD=... python pruebas/postgres_real.py [puerto]
+"""
+
+import base64
+import io
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import psycopg                                  # noqa: E402
+from PIL import Image                           # noqa: E402
+
+import preparar_base as pb                      # noqa: E402
+
+PUERTO = int(sys.argv.pop()) if sys.argv[-1].isdigit() else 5432
+BASE = "krizdent_pruebas_auto"
+ADMIN = {"host": "localhost", "port": PUERTO, "user": "postgres", "password": os.environ["PGPASSWORD"]}
+CARPETA = tempfile.mkdtemp()
+# Un usuario aparte: así no cambia la contraseña del que usa tu instalación.
+pb.USUARIO_APP, pb.ACCESOS = "krizdent_auto", Path(CARPETA) / "accesos.txt"
+MISMO = {"Sec-Fetch-Site": "same-origin"}
+
+
+def _borrar_base():
+    with psycopg.connect(dbname="postgres", autocommit=True, **ADMIN) as con:
+        con.execute(f"drop database if exists {BASE} with (force)")
+        con.execute(f"drop role if exists {pb.USUARIO_APP}")
+
+
+def _png(color="white"):
+    b = io.BytesIO()
+    Image.new("RGB", (40, 20), color).save(b, "PNG")
+    return b.getvalue()
+
+
+def setUpModule():
+    global app, sb, claves
+    _borrar_base()
+    with psycopg.connect(dbname="postgres", autocommit=True, **ADMIN) as con:
+        pb.crear_usuario_y_base(con, BASE, "clave-de-prueba")
+    for _ in range(2):   # repetirlo no debe fallar ni duplicar
+        with psycopg.connect(dbname=BASE, **ADMIN) as con:
+            pb.crear_tablas(con)
+            pb.cargar_demo(con)
+    os.environ.update(DATABASE_URL=f"postgresql://{pb.USUARIO_APP}:clave-de-prueba@localhost:{PUERTO}/{BASE}",
+                      SECRET_KEY="x1" * 20, FLASK_DEBUG="1", PROXY_CONFIABLE="0", CARPETA_ARCHIVOS=CARPETA)
+    import app as modulo
+    from services.base import sb as base
+    app, sb = modulo.app, base
+    claves = dict(l.split()[:2] for l in pb.ACCESOS.read_text("utf8").splitlines()[2:5])
+
+
+def tearDownModule():
+    if sb._pool:
+        sb._pool.close()
+    _borrar_base()
+    shutil.rmtree(CARPETA)
+
+
+def raiz(consulta, *p):
+    with psycopg.connect(dbname=BASE, **ADMIN) as con:
+        cur = con.execute(consulta, p)
+        return cur.fetchall() if cur.description else None
+
+
+class Sistema(unittest.TestCase):
+    def entrar(self, usuario):
+        c = app.test_client()
+        r = c.post("/entrar", data={"usuario": usuario, "clave": claves[usuario]}, headers=MISMO)
+        self.assertEqual(r.status_code, 302, r.get_data(True)[:500])
+        return c
+
+    def post(self, c, url, esperado=(200, 204, 302), **k):
+        r = c.post(url, headers=MISMO, **k)
+        self.assertIn(r.status_code, esperado, f"{url}: {r.get_data(True)[:800]}")
+        return r
+
+    def test_1_todo_el_recorrido(self):
+        c = self.entrar("krizdent")
+        pid = raiz("select min(id) from pacientes")[0][0]
+        doctor = raiz("select min(id) from profesionales")[0][0]
+
+        self.post(c, "/pacientes/nuevo", data={"nombre": "Ñandú O'Brien %_*", "tipo_documento": "dni",
+                                               "documento": "12345678", "tipo_paciente": "adulto"})
+        self.assertIn("Ñandú", c.get("/pacientes/?q=O'Brien").get_data(True))
+        self.assertIn("Ñandú", c.get("/pacientes/?q=%25_").get_data(True))      # literal «%_»
+        self.assertNotIn("Ñandú", c.get("/pacientes/?q=N%25u").get_data(True))
+
+        self.post(c, "/citas/nueva", data={"paciente_id": pid, "fecha_hora": "2030-05-06T19:30",
+                                           "profesional_id": doctor, "motivo": "Hora de Lima"})
+        cita, utc = raiz("select id, to_char(fecha_hora at time zone 'UTC','DD HH24:MI') "
+                         "from citas where motivo='Hora de Lima'")[0]
+        self.assertEqual(utc, "07 00:30")
+        self.assertIn("2030-05-06T19:30", c.get(f"/citas/{cita}/editar").get_data(True))
+        self.assertIn("Hora de Lima", c.get("/citas/?desde=2030-05-06&hasta=2030-05-06").get_data(True))
+        self.post(c, f"/citas/{cita}/estado", data={"estado": "completada"})
+        self.post(c, f"/citas/{cita}/recordatorio")
+
+        self.post(c, f"/pacientes/{pid}/tratamientos", data={"descripcion": "TX", "costo": "100.50", "pieza": "16"})
+        tx = raiz("select id from tratamientos where descripcion='TX'")[0][0]
+        self.post(c, f"/tratamientos/{tx}/estado", data={"estado": "completado"})
+        self.post(c, f"/pacientes/{pid}/pagos", data={"monto": "30.25", "tratamiento_id": tx, "metodo": "efectivo"})
+        pago = raiz("select id from pagos where monto=30.25")[0][0]
+
+        self.post(c, f"/historial/{pid}/nueva", data={
+            "diagnostico": "DX", "tratamiento": "T", "imagenes": (io.BytesIO(_png()), "rx.png")})
+        hid, url = raiz("select historial_id, url from historial_imagenes")[0]
+        self.assertTrue(url.startswith("/archivos/pacientes/"))
+        ficha = c.get(f"/pacientes/{pid}").get_data(True)
+        self.assertIn(url, ficha)
+        self.assertEqual(c.get(url).data, _png())
+        self.post(c, f"/historial/{pid}/nueva", data={
+            "diagnostico": "FALSA", "imagenes": (io.BytesIO(b"<script>"), "rx.png")})
+        self.assertEqual(raiz("select count(*) from historial_imagenes")[0][0], 1)
+        self.post(c, f"/historial/{hid}/editar", data={"paciente_id": pid, "diagnostico": "DX2"})
+
+        firma = "data:image/png;base64," + base64.b64encode(_png("black")).decode()
+        self.post(c, f"/consentimientos/pacientes/{pid}/nuevo", data={"texto": "Acepto", "firma": firma})
+        self.assertEqual(raiz("select count(*) from consentimientos")[0][0], 1)
+
+        for ruta, datos in (("", {"pieza": 11, "estado": "ausente"}), ("/perno", {"pieza": 12, "perno": True}),
+                            ("/cara", {"pieza": 13, "cara": "mesial", "estado": "caries"}),
+                            ("/cara", {"pieza": 13, "cara": "mesial", "estado": "obturado"}),
+                            ("/ortodoncia", {"tipo": "fijo", "estado": "bueno", "pieza_desde": 16, "pieza_hasta": 26}),
+                            ("/version/inicial", {})):
+            self.post(c, f"/odontograma/{pid}{ruta}", esperado=(200,), json=datos)
+        self.post(c, f"/pacientes/{pid}/mordida", esperado=(200,), json={"mordida": "clase_i"})
+        self.post(c, f"/recetas/nueva/{pid}", data={"contenido": "Ibuprofeno", "odontologo_nombre": "Dra."})
+        self.post(c, f"/periodontograma/pacientes/{pid}/nuevo", data={"notas": "n"})
+        peri = raiz("select id from periodontogramas")[0][0]
+        self.post(c, f"/periodontograma/{peri}", data={"notas": "editado"})
+        self.assertEqual(raiz("select notas from periodontogramas")[0][0], "editado")
+        self.post(c, f"/laboratorio/pacientes/{pid}/nuevo", data={"descripcion": "Corona"})
+        lab = raiz("select id from trabajos_laboratorio")[0][0]
+        self.post(c, f"/laboratorio/{lab}/estado", data={"estado": "listo"})
+        prod, antes = raiz("select id, stock_actual from productos_almacen order by id desc limit 1")[0]
+        self.post(c, f"/almacen/{prod}/entrada", data={"cantidad": "2.5", "costo_unitario": "4"})
+        self.post(c, f"/almacen/{prod}/salida", data={"cantidad": "1"})
+        self.assertEqual(float(raiz("select stock_actual from productos_almacen where id=%s", prod)[0][0]),
+                         float(antes) + 1.5)
+        self.post(c, "/profesionales/nuevo", data={"nombre": "Dra. Tres"})
+        self.post(c, f"/profesionales/{doctor}/estado", data={"activo": "1"})
+        self.post(c, "/equipo/reportes", data={"asunto": "A", "mensaje": "Falla de prueba", "tipo": "problema"})
+
+        # Todas las páginas GET abren, con sus PDF.
+        ids = {"paciente_id": pid, "cita_id": cita, "producto_id": prod, "periodontograma_id": peri,
+               "receta_id": raiz("select id from recetas")[0][0], "tipo": "inicial"}
+        vistas = 0
+        for regla in app.url_map.iter_rules():
+            if "GET" not in regla.methods or regla.endpoint.split(".")[0] in ("static", "admin", "archivos") \
+                    or regla.endpoint in ("auth.salir", "auth.entrar", "publico.inicio"):
+                continue
+            with app.test_request_context():
+                destino = app.url_for(regla.endpoint, **{a: ids[a] for a in regla.arguments})
+            r = c.get(destino)
+            self.assertEqual(r.status_code, 200, f"{destino}: {r.data[:600]}")
+            if destino.endswith("/pdf"):
+                self.assertTrue(r.data.startswith(b"%PDF"))
+            vistas += 1
+        print("páginas abiertas:", vistas)
+
+        for ruta in (f"/pagos/{pago}/eliminar", f"/tratamientos/{tx}/eliminar", f"/laboratorio/{lab}/eliminar",
+                     f"/citas/{cita}/eliminar", f"/periodontograma/{peri}/eliminar",
+                     f"/odontograma/{pid}/reiniciar", f"/almacen/{prod}/baja"):
+            self.post(c, ruta, data={"paciente_id": pid})
+        self.assertEqual(raiz("select count(*) from citas where id=%s", cita)[0][0], 0)
+        self.assertEqual(raiz("select count(*) from pagos where id=%s", pago)[0][0], 0)
+
+        # Permisos sobre el archivo: sin sesión, administrador, y otra clínica.
+        self.assertEqual(app.test_client().get(url).status_code, 302)
+        admin = self.entrar("Admin")
+        self.assertEqual(admin.get(url).status_code, 404)
+        self.assertEqual(c.get("/archivos/../app.py").status_code, 404)
+        for p in ("/admin/clinicas", "/admin/reportes", "/admin/clinicas/1"):
+            self.assertEqual(admin.get(p).status_code, 200, p)
+        self.otra_clinica(admin, url, pid)
+        asistente = self.entrar("asistente")
+        self.assertEqual(asistente.get("/pacientes/").status_code, 200)
+        self.assertNotEqual(asistente.get("/almacen/").status_code, 200)
+
+        # Al borrar la entrada desaparece el archivo.
+        self.post(c, f"/historial/{hid}/eliminar", data={"paciente_id": pid})
+        self.assertEqual(c.get(url).status_code, 404)
+
+    def otra_clinica(self, admin, url, pid):
+        self.post(admin, "/admin/clinicas/nueva", data={
+            "nombre": "Otra", "modulos": ["pacientes", "agenda"]})
+        raiz("insert into usuarios (clinica_id, usuario, nombre, rol, modulos, password_hash) "
+             "select c.id, 'ajeno', 'Ajeno', 'dueno', u.modulos, u.password_hash from clinicas c, usuarios u "
+             "where c.slug <> 'krizdent' and u.usuario = 'krizdent' limit 1")
+        raiz("update clinicas set modulos = (select modulos from clinicas where slug='krizdent')")
+        claves["ajeno"] = claves["krizdent"]
+        ajeno = self.entrar("ajeno")
+        self.assertEqual(ajeno.get(url).status_code, 404)
+        self.assertEqual(ajeno.get(f"/pacientes/{pid}").status_code, 404)
+        self.assertNotIn("Ñandú", ajeno.get("/pacientes/").get_data(True))
+
+    def test_2_la_base_separa_clinicas(self):
+        cid = raiz("select id from clinicas where slug='krizdent'")[0][0]
+        propia, ajena = sb.para_clinica(cid), sb.para_clinica(cid + 1000)
+        self.assertTrue(propia.table("pacientes").select("id").execute().data)
+        tablas = [t for (t,) in raiz("select tablename from pg_tables where schemaname='public'")]
+        self.assertEqual(raiz("select count(*) from pg_class c join pg_namespace n on n.oid=relnamespace "
+                              "where nspname='public' and relkind='r' and not relrowsecurity")[0][0], 0)
+        for t in tablas:
+            self.assertEqual(ajena.table(t).select("*").execute().data, [], t)
+            if t not in ("clinicas", "usuarios", "reportes_plataforma"):
+                self.assertEqual(sb.table(t).select("*").execute().data, [], t)
+        self.assertEqual(ajena.table("pacientes").update({"nombre": "X"}).neq("id", 0).execute().data, [])
+        self.assertEqual(ajena.table("pacientes").delete().neq("id", 0).execute().data, [])
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            ajena.table("pacientes").insert({"nombre": "X", "clinica_id": cid}).execute()
+        with self.assertRaises(ValueError):
+            propia.table("pacientes").delete().execute()
+        # La clínica no queda pegada a la conexión que se reutiliza.
+        with sb._pool.connection() as con:
+            self.assertEqual(con.execute("select count(*) from pacientes").fetchone()[0], 0)
+
+    def test_3_rechaza_usuario_con_todos_los_permisos(self):
+        from services.postgres import BasePostgres
+        p = ADMIN["password"]
+        with self.assertRaises(RuntimeError):
+            BasePostgres(f"postgresql://postgres:{p}@localhost:{PUERTO}/{BASE}").table("clinicas").select().execute()
+
+
+if __name__ == "__main__":
+    unittest.main()

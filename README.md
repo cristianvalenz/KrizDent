@@ -3,11 +3,32 @@
 Sistema web para centro odontológico: pacientes, agenda, historial clínico con
 radiografías y odontograma interactivo de 32 piezas.
 
-**Flask + Supabase (PostgreSQL + Storage) + Bootstrap 5.**
+**Flask + PostgreSQL (en tu PC, en un servidor o en Supabase) + Bootstrap 5.**
 
 ---
 
-## 1. Instalación
+## Probar en tu PC con PostgreSQL
+
+Con PostgreSQL y Python instalados, desde la carpeta del proyecto en Windows:
+
+```bat
+preparar.bat
+iniciar.bat
+```
+
+`preparar.bat` pide la contraseña del usuario `postgres`, crea la base
+`krizdent` con pacientes inventados y deja los usuarios de prueba en
+`ACCESOS-PRUEBA.txt`. `iniciar.bat` abre el sistema en el navegador.
+
+La configuración queda en `.env.local`, que tiene prioridad sobre `.env`. Para
+volver a Supabase, cámbiale el nombre a `.env.local`.
+
+Para publicar en un servidor se usa el mismo código: define `DATABASE_URL`,
+`SECRET_KEY` y `CARPETA_ARCHIVOS` en el servicio contratado.
+
+---
+
+## 1. Instalación con Supabase
 
 ```bash
 # 1. Entra a la carpeta del proyecto
@@ -35,7 +56,7 @@ query**, pega todo el contenido de `schema.sql` y pulsa **Run**.
 | Campo | Valor |
 |---|---|
 | Name | `historial` |
-| Public bucket | activado |
+| Public bucket | desactivado |
 
 **c) Copia tus credenciales.** En **Project Settings → Data API** está la
 *Project URL*; en **Project Settings → API Keys** está la llave `service_role`
@@ -94,7 +115,9 @@ KrizDent/
 ├── app.py                      Arranque de Flask y registro de blueprints
 ├── requirements.txt
 ├── .env.example                Plantilla de variables de entorno
-├── schema.sql                  Tablas para ejecutar en Supabase
+├── schema.sql                  Tablas y permisos por clínica
+├── preparar_base.py            Crea la base de datos en PostgreSQL
+├── pruebas/                    Pruebas automáticas
 ├── routes/
 │   ├── dashboard.py            Panel con cifras del día
 │   ├── pacientes.py            ABM de pacientes + ficha
@@ -102,8 +125,10 @@ KrizDent/
 │   ├── historial.py            Entradas clínicas y subida de imágenes
 │   └── odontograma.py          API JSON que consume el diagrama
 ├── services/
-│   ├── supabase_client.py      Cliente único de Supabase
-│   ├── storage.py              Subida y borrado de imágenes
+│   ├── base.py                 Elige PostgreSQL (DATABASE_URL) o Supabase
+│   ├── postgres.py             Conexión a PostgreSQL y permisos por clínica
+│   ├── supabase_client.py      Cliente de Supabase
+│   ├── storage.py              Imágenes privadas: guardar, leer y borrar
 │   ├── constantes.py           Estados de cita y de pieza dental
 │   └── filtros.py              Filtros Jinja: |fecha, |edad, |iniciales…
 ├── templates/
@@ -156,21 +181,20 @@ inicio de `static/js/odontograma.js`. Cambiando `anchoDiente`, `altoDiente`,
 
 ## Antes de usarlo con pacientes reales
 
-Antes de cargar historias reales, resuelve estas tres cosas:
+Antes de cargar historias reales, revisa estas tres cosas:
 
 **1. Crea tu cuenta con una contraseña propia.** Se entra con usuario y
 contraseña (mínimo 10 caracteres). La primera cuenta se crea desde la terminal:
 `python crear_usuario.py --superadmin Admin "Tu nombre"`. Quien tenga una
 contraseña antigua y débil deberá cambiarla al entrar.
 
-**2. El bucket es público.** Una radiografía con URL pública es visible para
-cualquiera que tenga el enlace. En producción deja el bucket privado y cambia
-`services/storage.py` para usar `create_signed_url()` con expiración corta.
+**2. Deja el bucket privado.** El sistema entrega cada radiografía solo a quien
+inició sesión en la clínica. Si tu bucket era público, desactiva «Public bucket»
+en Supabase; los archivos antiguos se siguen viendo.
 
-**3. RLS está desactivado.** El backend usa la llave `service_role`, que ignora
-las políticas de seguridad de fila. Está bien mientras la llave viva solo en tu
-servidor y nunca en el navegador, pero cuando agregues login conviene activar
-RLS con políticas por usuario (el comentario en `schema.sql` tiene el ejemplo).
+**3. Usa el usuario de permisos limitados.** Con PostgreSQL, el sistema entra
+como `krizdent_app` y la base misma separa los datos de cada clínica (RLS). Si
+pones el usuario `postgres`, el sistema se niega a trabajar.
 
 Además: un historial clínico es dato sensible bajo la Ley 29733. Vale la pena
 que el consentimiento informado del paciente mencione que sus datos se almacenan

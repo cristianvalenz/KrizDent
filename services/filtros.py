@@ -2,6 +2,9 @@
 
 from datetime import date, datetime
 
+from services.fechas import ahora, hoy as hoy_lima
+from services.storage import url_privada
+
 MESES = [
     "ene", "feb", "mar", "abr", "may", "jun",
     "jul", "ago", "set", "oct", "nov", "dic",
@@ -64,7 +67,7 @@ def edad(valor):
     dt = _a_datetime(valor)
     if not dt:
         return "—"
-    hoy = date.today()
+    hoy = hoy_lima()
     años = hoy.year - dt.year - ((hoy.month, hoy.day) < (dt.month, dt.day))
     return f"{años} años"
 
@@ -81,10 +84,10 @@ def iniciales(nombre):
 
 def registrar_filtros(app):
     for f in (fecha, fecha_corta, hora, fecha_hora, input_datetime,
-              input_fecha, edad, iniciales):
+              input_fecha, edad, iniciales, url_privada):
         app.jinja_env.filters[f.__name__] = f
 
     # Disponible en cualquier plantilla como {{ hoy }} y {{ ahora }}
     @app.context_processor
     def variables_globales():
-        return {"hoy": date.today(), "ahora": datetime.now()}
+        return {"hoy": hoy_lima(), "ahora": ahora()}

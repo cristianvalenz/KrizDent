@@ -17,6 +17,7 @@ from flask import Blueprint, abort, jsonify, request
 from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
                                   ESTADOS_ORTODONCIA, ESTADOS_PIEZA,
                                   TIPOS_ORTODONCIA)
+from services.fechas import hoy
 from services.auth import dele, ins, sel, ups
 
 
@@ -259,6 +260,7 @@ def guardar_version(paciente_id, tipo):
     creado = ups("odontograma_versiones", {
         "paciente_id": paciente_id,
         "tipo": tipo,
+        "fecha": hoy().isoformat(),
         "odontograma": odontograma_actual,
         "odontograma_caras": caras_actual,
         "ortodoncia": ortodoncia_actual,

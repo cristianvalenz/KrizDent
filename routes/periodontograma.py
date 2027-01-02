@@ -13,6 +13,7 @@ propias mediciones. Las curvas de margen gingival (azul) y fondo de bolsa
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
+from services.fechas import hoy
 from services.auth import dele, ins, sel, upd
 
 
@@ -288,6 +289,7 @@ def nuevo(paciente_id):
         resumen = _resumen(datos, piezas)
         creado = ins("periodontogramas", {
             "paciente_id": paciente_id,
+            "fecha": hoy().isoformat(),
             "datos": datos,
             "notas": (request.form.get("notas") or "").strip() or None,
             **resumen,

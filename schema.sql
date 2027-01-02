@@ -450,53 +450,52 @@ end $$;
 -- ---------------------------------------------------------------------
 -- 6. SEGURIDAD (RLS)
 -- ---------------------------------------------------------------------
--- El backend Flask se conecta con una sola clave de servicio, así que RLS
--- está apagado y el aislamiento entre clínicas lo hace la aplicación: los
--- ayudantes sel/ins/upd/dele de services/auth.py agregan el filtro
--- clinica_id en cada consulta, y el guardia before_request comprueba
--- sesión, plan y mensualidad antes de cada petición.
+-- Segunda barrera: aunque una consulta de la aplicación olvide su filtro, la
+-- base solo entrega las filas de la clínica declarada en esa transacción.
+-- services/postgres.py declara dos valores antes de cada consulta:
+--     app.clinica_id  = la clínica de la sesión
+--     app.plataforma  = 'si' solo para clínicas, usuarios y reportes
+-- Sin esos valores no se ve ni se cambia nada.
 --
--- CONSECUENCIA IMPORTANTE: cualquier consulta que use sb.table() directamente
--- desde un módulo operativo se salta ese filtro y podría devolver pacientes
--- de otra clínica. Solo routes/auth.py y routes/admin.py deben usar sb.table()
--- directo, porque trabajan con 'clinicas' y 'usuarios' (que no llevan filtro).
---
--- Defensa en profundidad (recomendado antes de alquilar a terceros): mover la
--- autenticación a Supabase Auth y activar RLS con el clinica_id en el JWT,
--- para que el aislamiento lo garantice también la base de datos:
---   alter table pacientes enable row level security;
---   create policy "de_mi_clinica" on pacientes for all to authenticated
---     using (clinica_id = (auth.jwt() -> 'app_metadata' ->> 'clinica_id')::bigint);
--- ...y repite para cada tabla operativa.
+-- Solo funciona si la aplicación entra con un usuario común (krizdent_app, que
+-- crea preparar_base.py). «postgres» y la llave service_role de Supabase se
+-- saltan estas políticas; con Supabase, el aislamiento entre clínicas lo sigue
+-- haciendo la aplicación, pero la llave pública (anon) queda sin acceso.
+do $$
+declare
+    t text;
+begin
+    foreach t in array array[
+        'citas','consentimientos','historial','historial_imagenes',
+        'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
+        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','productos_almacen',
+        'profesionales','recetas','trabajos_laboratorio','tratamientos'
+    ] loop
+        execute format('alter table %I enable row level security', t);
+        execute format('drop policy if exists de_mi_clinica on %I', t);
+        execute format(
+            'create policy de_mi_clinica on %I for all '
+            'using (clinica_id = nullif(current_setting(''app.clinica_id'', true), '''')::bigint) '
+            'with check (clinica_id = nullif(current_setting(''app.clinica_id'', true), '''')::bigint)', t);
+    end loop;
+
+    foreach t in array array['clinicas','usuarios','reportes_plataforma'] loop
+        execute format('alter table %I enable row level security', t);
+        execute format('drop policy if exists de_la_plataforma on %I', t);
+        execute format(
+            'create policy de_la_plataforma on %I for all '
+            'using (current_setting(''app.plataforma'', true) = ''si'') '
+            'with check (current_setting(''app.plataforma'', true) = ''si'')', t);
+    end loop;
+end $$;
 
 -- ---------------------------------------------------------------------
--- 7. STORAGE
+-- 7. ARCHIVOS
 -- ---------------------------------------------------------------------
--- Crea el bucket desde el panel: Storage → New bucket
---   Nombre: historial
---   Public bucket: activado (el prototipo usa URLs públicas)
---
--- Para un consultorio real, deja el bucket PRIVADO y cambia
--- services/storage.py para usar URLs firmadas (create_signed_url),
--- porque una radiografía es un dato de salud.
---
--- Storage tiene RLS propio (además del de las tablas). Como el backend usa
--- la llave 'anon' (sin login todavía), hace falta una política explícita
--- o toda subida de imagen/firma falla con "row violates row-level security
--- policy". Ejecuta esto también:
---   create policy "anon_lee_historial" on storage.objects
---       for select to anon using (bucket_id = 'historial');
---   create policy "anon_sube_historial" on storage.objects
---       for insert to anon with check (bucket_id = 'historial');
---   create policy "anon_borra_historial" on storage.objects
---       for delete to anon using (bucket_id = 'historial');
+-- Con PostgreSQL, las radiografías van a una carpeta del servidor.
+-- Con Supabase: Storage → New bucket, nombre «historial», Public bucket
+-- DESACTIVADO. No hace falta ninguna política: la aplicación entra con la
+-- llave service_role y entrega cada archivo solo a quien inició sesión. Si
+-- antes creaste las políticas anon_*_historial, bórralas.
 
--- ---------------------------------------------------------------------
--- 8. DATOS DE EJEMPLO (opcional — bórralo antes de usarlo de verdad)
--- ---------------------------------------------------------------------
-insert into pacientes (nombre, documento, fecha_nac, telefono, email, direccion, alergias)
-values
-  ('María Fernanda Quispe Rojas', '45872103', '1991-04-17', '987654321', 'mf.quispe@example.com', 'Av. Arequipa 1520, Lince', 'Penicilina'),
-  ('Jorge Luis Ramírez Salas',    '09871234', '1978-11-02', '956231447', 'jl.ramirez@example.com', 'Jr. Puno 340, Cercado',   'Ninguna conocida'),
-  ('Camila Andrade Bustos',       '71234598', '2005-08-25', '921004583', 'camila.ab@example.com',  'Calle Los Pinos 88, SJM', 'Látex')
-on conflict do nothing;
+-- Los pacientes de ejemplo ya no van aquí:  python preparar_base.py --demo

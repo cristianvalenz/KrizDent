@@ -18,9 +18,10 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 from services.auth import buscar_cuentas, hashear, requiere_superadmin, usuario_actual
 from services.constantes import (ESTADOS_REPORTE, MODULOS, ROLES, TIPOS_REPORTE)
 from services.documentos import validar_ruc
+from services.fechas import hoy as hoy_lima
 from services.seguridad import clave_temporal, problema_de_clave
 from services.storage import ErrorSubida, borrar_imagen, subir_logo
-from services.supabase_client import sb
+from services.base import sb
 
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -118,7 +119,7 @@ def clinicas():
         if u["clinica_id"]:
             conteo[u["clinica_id"]] = conteo.get(u["clinica_id"], 0) + 1
 
-    hoy = date.today()
+    hoy = hoy_lima()
     for c in filas:
         c["usuarios"] = conteo.get(c["id"], 0)
         vence = c.get("vence_el")
@@ -224,9 +225,9 @@ def renovar(clinica_id):
     if not filas:
         abort(404)
     actual = filas[0].get("vence_el")
-    base = date.fromisoformat(actual) if actual else date.today()
-    if base < date.today():
-        base = date.today()
+    base = date.fromisoformat(actual) if actual else hoy_lima()
+    if base < hoy_lima():
+        base = hoy_lima()
     nuevo = _sumar_un_mes(base)
 
     sb.table("clinicas").update(

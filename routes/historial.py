@@ -3,6 +3,7 @@
 from flask import Blueprint, abort, flash, redirect, request, url_for
 
 from services.storage import ErrorSubida, borrar_imagen, subir_imagen
+from services.fechas import hoy
 from services.auth import dele, ins, sel, upd
 
 
@@ -24,7 +25,7 @@ def nueva(paciente_id):
 
     entrada = ins("historial", {
         "paciente_id": paciente_id,
-        "fecha": request.form.get("fecha") or None,
+        "fecha": request.form.get("fecha") or hoy().isoformat(),
         "diagnostico": diagnostico or None,
         "tratamiento": tratamiento or None,
         "notas": (request.form.get("notas") or "").strip() or None,
@@ -68,7 +69,7 @@ def editar(entrada_id):
         abort(404)
 
     upd("historial", {
-        "fecha": request.form.get("fecha") or None,
+        "fecha": request.form.get("fecha") or hoy().isoformat(),
         "diagnostico": (request.form.get("diagnostico") or "").strip() or None,
         "tratamiento": (request.form.get("tratamiento") or "").strip() or None,
         "notas": (request.form.get("notas") or "").strip() or None,

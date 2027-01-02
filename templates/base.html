@@ -35,7 +35,7 @@
   {% if clinica_sesion %}
     <a class="kd-marca" href="{{ url_for('dashboard.index') if 'panel' in modulos_visibles else url_for('auth.perfil') }}">
       {% if clinica_sesion.logo_url %}
-        <img src="{{ clinica_sesion.logo_url }}" alt="{{ clinica_sesion.nombre }}" class="kd-marca-logo">
+        <img src="{{ clinica_sesion.logo_url | url_privada }}" alt="{{ clinica_sesion.nombre }}" class="kd-marca-logo">
       {% else %}
         <span class="kd-marca-inicial">{{ clinica_sesion.nombre | iniciales }}</span>
       {% endif %}
