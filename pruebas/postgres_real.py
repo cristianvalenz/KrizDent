@@ -314,7 +314,14 @@ class Sistema(unittest.TestCase):
         resina = raiz("select id from precios where nombre='Curación con resina'")[0][0]
         nuevo = {"nombre": "Curación con resina", "precio": "200", "categoria": "restauracion"}
         self.post(self.entrar("asistente"), f"/precios/{resina}/editar", (403,), data=nuevo)
+        raiz("update precios set actualizado_en='2020-01-01 03:00+00' returning id")
+        pagina = c.get("/precios/").get_data(True)
+        self.assertIn("Actualizado el 31 dic 2019", pagina)          # hora de Lima
+        self.assertNotIn("Tacna", pagina)
+        self.post(c, f"/precios/{resina}/estado", data={"activo": "1"})
+        self.assertEqual(raiz("select count(*) from precios where actualizado_en > '2021-01-01'")[0][0], 0)
         self.post(c, f"/precios/{resina}/editar", data=nuevo)
+        self.assertEqual(raiz("select id from precios where actualizado_en > '2021-01-01'"), [(resina,)])
         self.assertEqual(raiz("select precio, sugerido from precios where id=%s", resina), [(200, False)])
         self.assertEqual(raiz_linea("Resina <b>&")[0][2], 162)
         self.post(c, f"/precios/{resina}/editar", data={**nuevo, "precio": "nan"})
@@ -335,6 +342,7 @@ class Sistema(unittest.TestCase):
         # WhatsApp: usa el celular de la ficha; si falta, lo pide y lo guarda.
         wa = f"/pacientes/{pid}/presupuesto/whatsapp"
         texto = unquote(self.post(c, wa).get_json()["enlace"])
+        self.assertNotIn("Tacna", texto)
         self.assertTrue(texto.startswith(f"https://wa.me/51{telefono}?text=Hola Diego"), texto)
         self.assertIn("S/ 150.00 (precio S/ 180.00, rebaja S/ 30.00)", texto)
         raiz("update pacientes set telefono=null where id=%s returning id", pid)

@@ -4,6 +4,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 
 from services.auth import ins, requiere_titular, sel, upd
 from services.dinero import leer_monto
+from services.fechas import ahora
 from services.precios_sugeridos import CATEGORIAS_PRECIO, filas_sugeridas
 
 bp = Blueprint("precios", __name__, url_prefix="/precios")
@@ -24,7 +25,7 @@ def lista():
     grupos = catalogo(solo_activos=False)
     return render_template(
         "precios/lista.html", grupos=grupos, categorias=CATEGORIAS_PRECIO,
-        por_revisar=sum(p["sugerido"] and p["activo"] for g in grupos.values() for p in g))
+        ultima=max((p["actualizado_en"] for g in grupos.values() for p in g), default=None))
 
 
 def _datos():
@@ -35,7 +36,8 @@ def _datos():
     if not nombre or precio is None or categoria not in CATEGORIAS_PRECIO:
         flash("Escribe el tratamiento y un precio válido.", "danger")
         return None
-    return {"nombre": nombre, "precio": precio, "categoria": categoria, "sugerido": False}
+    return {"nombre": nombre, "precio": precio, "categoria": categoria, "sugerido": False,
+            "actualizado_en": ahora().isoformat()}
 
 
 @bp.route("/nuevo", methods=["POST"])

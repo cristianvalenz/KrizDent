@@ -6,16 +6,13 @@
   <div>
     <h1>Catálogo de precios</h1>
     <p class="subtitulo">Son precios sugeridos: se llenan solos al hacer un presupuesto y ahí puedes aplicar una rebaja.</p>
+    {% if ultima %}<p class="subtitulo">Última actualización: {{ ultima | fecha }}</p>{% endif %}
   </div>
   <div class="d-flex gap-2">
     <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('finanzas.lista') }}">Presupuestos</a>
     {% if es_titular %}<button class="btn btn-primary btn-sm" type="button" data-precio-nuevo>Agregar tratamiento</button>{% endif %}
   </div>
 </div>
-
-{% if por_revisar %}
-  <p class="text-muted">{{ por_revisar }} {{ 'precio es' if por_revisar == 1 else 'precios son' }} de ejemplo, con su referencia al lado. Cámbialos por los de tu consultorio.</p>
-{% endif %}
 
 {% for clave, precios in grupos.items() %}
   <div class="card mb-3">
@@ -26,7 +23,7 @@
           {% for p in precios %}
             <tr class="{{ 'text-muted' if not p.activo }}">
               <td>{{ p.nombre }}{% if not p.activo %} <span class="small">(oculto)</span>{% endif %}</td>
-              <td class="small text-muted" style="width:38%">{% if p.sugerido %}Sugerido. Referencia: {{ p.referencia }}{% endif %}</td>
+              <td class="small text-muted" style="width:30%">Actualizado el {{ p.actualizado_en | fecha }}</td>
               <td class="text-end dato" style="width:110px">S/ {{ '%.2f' | format(p.precio) }}</td>
               {% if es_titular %}
                 <td class="text-end text-nowrap" style="width:150px">

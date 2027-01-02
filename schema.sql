@@ -317,6 +317,10 @@ create table if not exists precios (
     activo     boolean not null default true,
     creado_en  timestamptz not null default now()
 );
+-- Cuándo se cambió el precio por última vez. Ocultarlo o mostrarlo no cuenta.
+alter table precios add column if not exists actualizado_en timestamptz;
+update precios set actualizado_en = creado_en where actualizado_en is null;
+alter table precios alter column actualizado_en set default now(), alter column actualizado_en set not null;
 
 create table if not exists pagos (
     id             bigserial primary key,
