@@ -17,20 +17,13 @@ from flask import Blueprint, abort, jsonify, request
 from services.constantes import (ARCADAS, CARAS_PIEZA, ENDODONCIA, ESTADOS_CARA,
                                   ESTADOS_ORTODONCIA, ESTADOS_PIEZA,
                                   ESTADOS_TRATAMIENTO, TIPOS_ORTODONCIA)
-from services.dientes import filas, hallazgos, historia, leer, permanentes
+from services.dientes import (PIEZAS_VALIDAS, filas, fotos, hallazgos,
+                              historia, leer, permanentes)
 from services.fechas import hoy
 from services.auth import dele, ins, sel, upd, ups
 
 
 bp = Blueprint("odontograma", __name__, url_prefix="/odontograma")
-
-# Numeración FDI: 32 piezas permanentes (adulto) + 20 piezas temporales (niño).
-# Se acepta la unión de ambas para no tener que distinguir el tipo de paciente
-# aquí — el frontend ya solo dibuja y envía las que corresponden.
-PIEZAS_VALIDAS = {
-    *range(11, 19), *range(21, 29), *range(31, 39), *range(41, 49),
-    *range(51, 56), *range(61, 66), *range(71, 76), *range(81, 86),
-}
 
 
 @bp.route("/<int:paciente_id>", methods=["GET"])
@@ -56,6 +49,7 @@ def ver_pieza(paciente_id, pieza):
         "tratamientos": [{"descripcion": t["descripcion"], "costo": float(t["costo"]), "fecha": str(t["fecha"]),
                           "estado": ESTADOS_TRATAMIENTO[t["estado"]]} for t in tratamientos],
         "historia": historia(paciente_id, pieza),
+        "fotos": fotos(paciente_id, pieza),
     })
 
 

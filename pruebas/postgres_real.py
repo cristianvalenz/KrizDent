@@ -150,6 +150,18 @@ class Sistema(unittest.TestCase):
         self.assertEqual(diente["hallazgos"][1]["precio"], 420)
         self.assertEqual([h["texto"] for h in diente["historia"]],
                          ["Endodoncia por hacer", "Obturado (mesial)", "Caries (mesial)"])
+        for color in ("black", "white"):
+            self.post(c, f"/historial/{pid}/foto", esperado=(200,), data={
+                "pieza": "13", "imagenes": (io.BytesIO(_png(color)), "antes.png")})
+        self.post(c, f"/historial/{pid}/foto", esperado=(400,), data={
+            "pieza": "14", "imagenes": (io.BytesIO(b"<script>"), "x.png")})
+        self.assertEqual(raiz("select count(*) from historial where left(diagnostico, 5) = 'Fotos'")[0][0], 1)
+        fotos = c.get(f"/odontograma/{pid}/pieza/13").get_json()["fotos"]
+        self.assertEqual([c.get(f["url"]).data for f in fotos], [_png("black"), _png()])
+        self.post(c, f"/historial/imagen/{fotos[0]['id']}/pieza", esperado=(200,), data={"pieza": "12"})
+        self.assertEqual(len(c.get(f"/odontograma/{pid}/pieza/12").get_json()["fotos"]), 1)
+        self.post(c, "/historial/imagen/999999/pieza", esperado=(404,), data={"pieza": "12"})
+
         # Dentición mixta: se estima por la edad hasta que alguien marca un diente.
         raiz("update pacientes set tipo_paciente='mixta', fecha_nac=current_date - interval '8 years 1 month' "
              "where id=%s returning id" % pid)

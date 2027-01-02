@@ -5,6 +5,13 @@ from datetime import date, datetime
 from services.auth import sel
 from services.constantes import CARAS_PIEZA, ENDODONCIA, ESTADOS_CARA, ESTADOS_PIEZA
 from services.fechas import LIMA, hoy
+from services.storage import url_privada
+
+# Numeración FDI: 32 permanentes y 20 de leche.
+PIEZAS_VALIDAS = {
+    *range(11, 19), *range(21, 29), *range(31, 39), *range(41, 49),
+    *range(51, 56), *range(61, 66), *range(71, 76), *range(81, 86),
+}
 
 # Hallazgos que piden un tratamiento, y cuál del catálogo se sugiere. Lo demás
 # (obturado, corona en buen estado, implante) ya está hecho.
@@ -122,6 +129,15 @@ def hallazgos(piezas: dict, caras: dict, precios: list, solo_pendientes: bool = 
                 salida.append({"pieza": int(pieza), "texto": texto, "sugerido": sugerido,
                                "precio": precio.get(sugerido)})
     return salida
+
+
+def fotos(paciente_id, pieza: int) -> list:
+    """Fotos y radiografías de un diente, de la más antigua a la más reciente."""
+    entradas = (sel("historial", "id, fecha, historial_imagenes(*)")
+                .eq("paciente_id", paciente_id).execute().data or [])
+    lista = [{"id": i["id"], "url": url_privada(i["url"]), "fecha": str(e["fecha"])[:10]}
+             for e in entradas for i in e["historial_imagenes"] or [] if i.get("pieza") == pieza]
+    return sorted(lista, key=lambda i: (i["fecha"], i["id"]))
 
 
 def historia(paciente_id, pieza: int) -> list:

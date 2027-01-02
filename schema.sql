@@ -166,6 +166,9 @@ create table if not exists historial_imagenes (
     subido_en     timestamptz not null default now()
 );
 
+-- El diente que muestra la foto o radiografía; vacío si es de toda la boca.
+alter table historial_imagenes add column if not exists pieza smallint;
+
 -- Recetas médicas: el "Rp." se guarda como texto libre y se genera un PDF
 -- con membrete al vuelo (services/receta_pdf.py), no se guarda el PDF en sí.
 create table if not exists recetas (

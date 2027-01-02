@@ -1,5 +1,6 @@
 """Pruebas del ingreso y del aislamiento entre clínicas, con base simulada."""
 
+import io
 import os
 import re
 import sys
@@ -235,6 +236,7 @@ class Pruebas(unittest.TestCase):
             ("/odontograma/20/endodoncia", {"json": {"pieza": 11, "endodoncia": "hecha"}}),
             ("/odontograma/20/recambio", {"json": {"pieza": 55, "salio": True}}),
             ("/odontograma/20/cara", {"json": {"pieza": 11, "cara": "oclusal", "estado": "caries"}}),
+            ("/historial/20/foto", {"data": {"pieza": "11", "imagenes": (io.BytesIO(b"x"), "a.png")}}),
             ("/historial/20/nueva", {"data": {"diagnostico": "x"}}),
             ("/historial/1/editar", {"data": {"paciente_id": "20", "diagnostico": "x"}}),
             ("/pacientes/20/pagos", {"data": {"monto": "5"}}),

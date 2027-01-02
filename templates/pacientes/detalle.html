@@ -79,6 +79,12 @@
 
     <div class="tab-content kd-hojas">
 
+      {% macro opciones_pieza(elegida) %}
+        {% set piezas = filas_dentales.superior + filas_dentales.inferior %}
+        {% if elegida and elegida not in piezas %}<option value="{{ elegida }}" selected>Pieza {{ elegida }}</option>{% endif %}
+        {% for p in piezas if p not in filas_dentales.sin_salir or p == elegida %}<option value="{{ p }}" {{ 'selected' if p == elegida }}>Pieza {{ p }}</option>{% endfor %}
+      {% endmacro %}
+
       <!-- ================= HISTORIA CLÍNICA ================= -->
       <div class="tab-pane fade show active" id="tab-historia" role="tabpanel" aria-labelledby="boton-historia">
         <div class="card">
@@ -111,6 +117,10 @@
                           <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
                           <button class="quitar" type="submit" aria-label="Eliminar imagen" title="Eliminar imagen">✕</button>
                         </form>
+                        <select class="de-pieza" data-imagen="{{ img.id }}" aria-label="Diente que muestra la imagen">
+                          <option value="">Toda la boca</option>
+                          {{ opciones_pieza(img.pieza) }}
+                        </select>
                       </div>
                     {% endfor %}
                   </div>
@@ -897,6 +907,27 @@
   </div>
 </div>
 
+<!-- ================= MODAL: ANTES Y DESPUÉS ================= -->
+<div class="modal fade" id="modalComparar" tabindex="-1" aria-labelledby="tituloComparar" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-fullscreen-md-down">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="tituloComparar"></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body kd-comparar">
+        {% for lado in ["Antes", "Después"] %}
+          <figure>
+            <figcaption><label for="comparar-{{ loop.index0 }}">{{ lado }}</label>
+              <select class="form-select form-select-sm w-auto" id="comparar-{{ loop.index0 }}"></select></figcaption>
+            <img alt="{{ lado }}">
+          </figure>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ================= MODAL: NUEVA ENTRADA DE HISTORIAL ================= -->
 <div class="modal fade" id="modalHistorial" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -936,6 +967,10 @@
             <input class="form-control" type="file" id="imagenes" name="imagenes"
                    multiple accept="image/png,image/jpeg,image/webp">
             <div class="form-text">JPG, PNG o WEBP · hasta 8 MB por archivo · puedes elegir varias.</div>
+            <select class="form-select mt-2" name="pieza" aria-label="Diente que muestran las imágenes nuevas">
+              <option value="">Las imágenes son de toda la boca</option>
+              {{ opciones_pieza(none) }}
+            </select>
           </div>
         </div>
       </div>
@@ -996,6 +1031,14 @@
       .then(r => r.json())
       .then(data => { if (data.ok) location.reload(); });
   }
+
+  // De qué diente es cada imagen de la historia clínica.
+  document.querySelectorAll("[data-imagen]").forEach(s => s.addEventListener("change", async () => {
+    const r = await fetch(`/historial/imagen/${s.dataset.imagen}/pieza`, { method: "POST", body: new URLSearchParams({ pieza: s.value }) })
+      .catch(() => ({ ok: false }));
+    s.classList.toggle("is-valid", r.ok);
+    s.classList.toggle("is-invalid", !r.ok);
+  }));
 
   function vincularAPresupuesto(pieza, descripcion, precio) {
     abrirTratamiento(`Agregar tratamiento a la pieza ${pieza}`, null, { descripcion, pieza, precio });

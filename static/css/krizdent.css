@@ -452,6 +452,20 @@ a:hover { color: var(--kd-clinico-alt); }
 }
 .kd-panel-diente .fila > :last-child:not(:first-child) { flex: none; }
 .kd-panel-diente .fila strong { font-weight: 600; }
+.kd-panel-diente .fotos { margin-top: 18px; }
+.kd-panel-diente .tira { display: flex; flex-wrap: wrap; gap: 10px; }
+.kd-panel-diente .tira a { text-decoration: none; text-align: center; }
+.kd-panel-diente .tira img {
+    display: block; width: 128px; height: 96px; object-fit: cover;
+    border: 1px solid var(--kd-mineral); border-radius: 5px; background: #0E1A22;
+}
+
+/* Antes y después: dos fotos del mismo diente, lado a lado */
+.kd-comparar { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.kd-comparar figure { margin: 0; }
+.kd-comparar figcaption { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: 600; }
+.kd-comparar img { display: block; width: 100%; height: min(62vh, 560px); object-fit: contain; background: #0E1A22; border-radius: 5px; }
+@media (max-width: 575px) { .kd-comparar { grid-template-columns: 1fr; } .kd-comparar img { height: 34vh; } }
 
 .kd-eje-central { stroke: #C6D0D6; stroke-width: 1.6; stroke-dasharray: 7 7; fill: none; }
 
@@ -769,13 +783,12 @@ a:hover { color: var(--kd-clinico-alt); }
 /* ---------- Miniaturas de radiografías ---------- */
 .kd-miniatura {
     position: relative;
-    width: 96px; height: 96px;
-    border-radius: 8px;
-    overflow: hidden;
-    border: 1px solid var(--kd-mineral);
-    background: #0E1A22;
+    width: 96px;
 }
-.kd-miniatura img { width: 100%; height: 100%; object-fit: cover; }
+.kd-miniatura img { display: block; width: 96px; height: 96px; object-fit: cover; border: 1px solid var(--kd-mineral); border-radius: 5px; background: #0E1A22; }
+.kd-miniatura .de-pieza { width: 96px; margin-top: 4px; padding: 2px; font-size: .74rem; color: var(--kd-texto-2); background: var(--kd-esmalte); border: 1px solid var(--kd-mineral); border-radius: 5px; }
+.kd-miniatura .de-pieza.is-valid { border-color: var(--kd-clinico); }
+.kd-miniatura .de-pieza.is-invalid { border-color: #D64545; }
 .kd-miniatura .quitar {
     position: absolute; top: 4px; right: 4px;
     border: none;

@@ -352,6 +352,66 @@
             return caja;
         }
 
+        // --- Fotos del diente --------------------------------------------
+        function seccionFotos(fdi, fotos) {
+            const caja = nodo("section", "fotos"), titulo = nodo("div", "cabeza");
+            titulo.appendChild(nodo("h3", "mb-0", "Fotos y radiografías"));
+            const botones = nodo("div", "d-flex gap-2");
+            if (fotos.length > 1) {
+                const comparar = nodo("button", "btn btn-outline-secondary btn-sm", "Antes y después");
+                comparar.type = "button";
+                comparar.addEventListener("click", () => abrirComparar(fdi, fotos));
+                botones.appendChild(comparar);
+            }
+            const subir = nodo("label", "btn btn-outline-secondary btn-sm mb-0", "Subir foto");
+            const entrada = nodo("input", "visually-hidden");
+            Object.assign(entrada, { type: "file", accept: "image/png,image/jpeg,image/webp", multiple: true });
+            entrada.addEventListener("change", function () {
+                const datos = new FormData();
+                datos.append("pieza", fdi);
+                Array.from(entrada.files).forEach(f => datos.append("imagenes", f));
+                subir.firstChild.textContent = "Subiendo…";
+                entrada.disabled = true;
+                fetch(`/historial/${pacienteId}/foto`, { method: "POST", body: datos })
+                    .then(r => r.json())
+                    .then(d => mostrarAviso(d.error || "Foto guardada", !!d.error))
+                    .catch(() => mostrarAviso("No se pudo subir la foto.", true))
+                    .finally(() => { if (elegida === fdi) verPieza(fdi); });
+            });
+            subir.appendChild(entrada);
+            botones.appendChild(subir);
+            titulo.appendChild(botones);
+            caja.appendChild(titulo);
+            if (!fotos.length) {
+                caja.appendChild(nodo("p", "kd-pista mb-0", "Todavía no hay. También puedes unir a este diente una imagen de la historia clínica."));
+                return caja;
+            }
+            const tira = nodo("div", "tira");
+            fotos.forEach(function (f) {
+                const enlace = nodo("a"), img = nodo("img");
+                Object.assign(enlace, { href: f.url, target: "_blank", rel: "noopener" });
+                Object.assign(img, { src: f.url, alt: `Pieza ${fdi}, ${fecha(f.fecha)}`, loading: "lazy" });
+                enlace.append(img, nodo("span", "kd-pista", fecha(f.fecha)));
+                tira.appendChild(enlace);
+            });
+            caja.appendChild(tira);
+            return caja;
+        }
+
+        /** La más antigua a la izquierda y la más reciente a la derecha; se puede cambiar. */
+        function abrirComparar(fdi, fotos) {
+            const modal = document.getElementById("modalComparar");
+            document.getElementById("tituloComparar").textContent = `Antes y después · Pieza ${fdi}`;
+            modal.querySelectorAll("figure").forEach(function (figura, lado) {
+                const lista = figura.querySelector("select"), img = figura.querySelector("img");
+                lista.replaceChildren(...fotos.map((f, i) => new Option(`${fecha(f.fecha)} (foto ${i + 1})`, i)));
+                lista.value = lado ? fotos.length - 1 : 0;
+                lista.onchange = () => { img.src = fotos[lista.value].url; };
+                lista.onchange();
+            });
+            bootstrap.Modal.getOrCreateInstance(modal).show();
+        }
+
         function verPieza(fdi) {
             if (!panel) return;
             elegida = fdi;
@@ -399,7 +459,7 @@
                     cuerpo.append(seccion("Estado actual", hallazgos, "Sin nada marcado."),
                                   seccion("Tratamientos", tratamientos, "Ninguno en el presupuesto."),
                                   seccion("Cambios", historia, "Sin cambios anotados."));
-                    panel.replaceChildren(cabeza, cuerpo);
+                    panel.replaceChildren(cabeza, cuerpo, seccionFotos(fdi, d.fotos));
                 })
                 .catch(() => mostrarAviso("No se pudo abrir la pieza " + fdi, true));
         }
