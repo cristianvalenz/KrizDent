@@ -480,9 +480,17 @@
                       <td class="text-end small">
                         {% if p.anulado %}Anulado: {{ p.motivo_anulacion }}
                         {% else %}
+                          <div class="kd-acciones-recibo">
+                          {% if not paciente.no_contactar %}
+                            <button class="btn btn-outline-secondary btn-sm" type="button" data-enviar-whatsapp="{{ url_for('finanzas.recibo_whatsapp', pago_id=p.id) }}"
+                                    data-celular="{{ 'si' if celular_valido }}">Mandar por WhatsApp</button>
+                          {% endif %}
+                          <button class="kd-enlace" type="button" data-copiar="{{ p.mensaje }}">Copiar mensaje</button>
+                          <a class="kd-enlace" href="{{ url_for('finanzas.recibo', pago_id=p.id, descargar=1) }}">Descargar PDF</a>
                           <form method="post" action="{{ url_for('finanzas.anular_pago', pago_id=p.id) }}" data-pedir-motivo="¿Por qué se anula este pago?">
                             <input type="hidden" name="motivo"><button class="kd-enlace peligro" type="submit">Anular</button>
                           </form>
+                          </div>
                         {% endif %}
                       </td>
                     </tr>
@@ -1035,8 +1043,9 @@
 
   // WhatsApp: si falta el celular se pide aquí mismo y queda en la ficha.
   (function () {
-    const boton = document.querySelector("[data-enviar-whatsapp]");
-    if (!boton) return;
+    const botones = document.querySelectorAll("[data-enviar-whatsapp]");
+    if (!botones.length) return;
+    let boton = botones[0];            // el último que se pulsó: presupuesto o recibo
     const caja = document.getElementById("modalCelular"), form = caja.querySelector("form");
     const modal = bootstrap.Modal.getOrCreateInstance(caja);
 
@@ -1053,11 +1062,12 @@
       } else if (pestana) pestana.close();
       return r.error;
     }
-    boton.addEventListener("click", async () => {
+    botones.forEach(b => b.addEventListener("click", async () => {
+      boton = b;
       if (!boton.dataset.celular) { modal.show(); return; }
       const error = await abrirChat(new FormData());
       if (error) alert(error);
-    });
+    }));
     form.addEventListener("submit", async ev => {
       ev.preventDefault();
       const error = await abrirChat(new FormData(form));

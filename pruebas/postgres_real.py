@@ -358,6 +358,27 @@ class Sistema(unittest.TestCase):
         raiz("update pacientes set no_contactar=true where id=%s returning id", pid)
         self.post(c, wa, (409,))
 
+    def test_a_recibo_por_whatsapp(self):
+        c = self.entrar("krizdent")
+        pid = raiz("select id from pacientes where documento='00000005'")[0][0]
+        tid = raiz("select id from tratamientos where paciente_id=%s order by id limit 1", pid)[0][0]
+        raiz("update tratamientos set precio_lista=1000 where id=%s returning id", tid)      # costo 900
+        raiz("insert into pagos (paciente_id, tratamiento_id, monto, metodo, fecha, clinica_id) select id, %s, 250.5, "
+             "'yape_plin', '2026-12-30', clinica_id from pacientes where id=%s returning id", tid, pid)
+        pago, numero = raiz("select id, numero from pagos where monto=250.5")[0]
+        saldo = raiz("select (select sum(costo) from tratamientos where paciente_id=%s and estado<>'cancelado') - "
+                     "(select sum(monto) from pagos where paciente_id=%s and not anulado)", pid, pid)[0][0]
+        texto = unquote(self.post(c, f"/pagos/{pago}/whatsapp").get_json()["enlace"])
+        for parte in ("Hola, Carmen 👋", f"N.º {numero:06d}", "✅ Prótesis parcial", "S/ 250.50", "Yape / Plin",
+                      "30/12/2026", f"Saldo pendiente: S/ {saldo:,.2f}".removesuffix(".00")):
+            self.assertIn(parte, texto)
+        self.assertNotIn("1,000", texto)
+        self.assertNotIn("ebaja", texto)
+        self.assertIn("Recibimos tu pago", c.get(f"/pacientes/{pid}").get_data(True))
+        self.post(c, f"/pagos/{pago}/anular", data={"motivo": "prueba"})
+        self.post(c, f"/pagos/{pago}/whatsapp", (409,))
+        self.post(c, "/pagos/999999/whatsapp", (404,))
+
     def test_6_registro_de_cambios(self):
         c = self.entrar("krizdent")
         pid = raiz("select id from pacientes where documento='00000003'")[0][0]

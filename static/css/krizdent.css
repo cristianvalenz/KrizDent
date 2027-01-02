@@ -695,6 +695,7 @@ a:hover { color: var(--kd-clinico-alt); }
 .kd-avance::-webkit-progress-value { background: var(--kd-clinico); }
 .kd-avance::-moz-progress-bar { background: var(--kd-clinico); }
 .kd-enviar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 0 18px 16px; }
+.kd-acciones-recibo { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 14px; }
 .kd-precio-final { margin: 0; padding-top: 4px; color: var(--kd-texto-2); }
 .kd-precio-final output { font-weight: 600; font-size: 1.1rem; color: var(--kd-texto); }
 

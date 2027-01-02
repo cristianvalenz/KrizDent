@@ -7,7 +7,7 @@ from services.caja import CERRADA, esta_cerrada
 from services.constantes import ESTADOS_TRATAMIENTO, METODOS_PAGO
 from services.dinero import leer_monto
 from services.fechas import hoy
-from services.presupuesto import mensaje_presupuesto, resumen
+from services.presupuesto import mensaje_presupuesto, mensaje_recibo, resumen
 from services.presupuesto_pdf import generar_presupuesto_pdf
 from services.recibo_pdf import generar_recibo_pdf
 from services.auth import dele, ins, sel, upd
@@ -136,24 +136,39 @@ def presupuesto_pdf(paciente_id):
         "Content-Disposition": f'{modo}; filename="presupuesto-{paciente_id}.pdf"'})
 
 
-@bp.route("/pacientes/<int:paciente_id>/presupuesto/whatsapp", methods=["POST"])
-def presupuesto_whatsapp(paciente_id):
+def _abrir_whatsapp(paciente: dict, mensaje: str):
     """
-    Guarda el celular si llega uno y devuelve el enlace wa.me con el resumen.
+    Guarda el celular si llega uno y devuelve el enlace con el mensaje escrito.
     No envía nada: el mensaje lo revisa y lo manda una persona.
     """
-    paciente, datos = _presupuesto(paciente_id)
     if paciente["no_contactar"]:
         return {"error": "Este paciente pidió que no le escriban."}, 409
-    if not datos["vigentes"]:
-        return {"error": "El presupuesto no tiene tratamientos."}, 409
     telefono = (request.form.get("telefono") or "").strip()[:30] or paciente["telefono"]
-    direccion = enlace(telefono, mensaje_presupuesto(paciente, datos))
+    direccion = enlace(telefono, mensaje)
     if not direccion:
         return {"error": "Escribe un celular de 9 cifras que empiece con 9."}, 400
     if telefono != paciente["telefono"]:
-        upd("pacientes", {"telefono": telefono}).eq("id", paciente_id).execute()
+        upd("pacientes", {"telefono": telefono}).eq("id", paciente["id"]).execute()
     return {"enlace": direccion}
+
+
+@bp.route("/pacientes/<int:paciente_id>/presupuesto/whatsapp", methods=["POST"])
+def presupuesto_whatsapp(paciente_id):
+    paciente, datos = _presupuesto(paciente_id)
+    if not datos["vigentes"]:
+        return {"error": "El presupuesto no tiene tratamientos."}, 409
+    return _abrir_whatsapp(paciente, mensaje_presupuesto(paciente, datos))
+
+
+@bp.route("/pagos/<int:pago_id>/whatsapp", methods=["POST"])
+def recibo_whatsapp(pago_id):
+    pago = sel("pagos", "*, tratamientos(descripcion)").eq("id", pago_id).limit(1).execute().data
+    if not pago:
+        abort(404)
+    if pago[0]["anulado"]:
+        return {"error": "Este pago está anulado."}, 409
+    paciente, datos = _presupuesto(pago[0]["paciente_id"])
+    return _abrir_whatsapp(paciente, mensaje_recibo(paciente, pago[0], datos["saldo"]))
 
 
 @bp.route("/tratamientos/<int:tratamiento_id>/estado", methods=["POST"])
@@ -227,5 +242,6 @@ def recibo(pago_id):
             .eq("id", pago_id).limit(1).execute().data)
     if not fila:
         abort(404)
+    modo = "attachment" if request.args.get("descargar") else "inline"
     return Response(generar_recibo_pdf(fila[0]), mimetype="application/pdf", headers={
-        "Content-Disposition": f'inline; filename="recibo-{fila[0]["numero"] or pago_id:06d}.pdf"'})
+        "Content-Disposition": f'{modo}; filename="recibo-{fila[0]["numero"] or pago_id:06d}.pdf"'})

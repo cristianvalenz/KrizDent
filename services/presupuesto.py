@@ -1,6 +1,9 @@
 """Cálculos del presupuesto: precio, rebaja, total y avance."""
 
+from datetime import date
+
 from services.auth import datos_clinica
+from services.constantes import METODOS_PAGO
 from services.fechas import hoy
 
 
@@ -25,14 +28,33 @@ def resumen(tratamientos: list, pagos: list) -> dict:
     }
 
 
+def soles(n) -> str:
+    return f"S/ {float(n):,.2f}".removesuffix(".00")
+
+
+def mensaje_recibo(paciente: dict, pago: dict, saldo: float) -> str:
+    """El aviso de un pago recibido. El recibo en PDF se adjunta a mano."""
+    lineas = [
+        f"Hola, {paciente['nombre'].split()[0]} 👋", f"Te saludamos de *{datos_clinica()['nombre']}* 🦷", "",
+        "🧾 *Recibimos tu pago*",
+        f"Recibo interno N.º {pago.get('numero') or pago['id']:06d}",
+        f"✅ {(pago.get('tratamientos') or {}).get('descripcion') or 'Pago a cuenta'}", "",
+        f"💰 *Monto recibido: {soles(pago['monto'])}*",
+        f"💳 Forma de pago: {METODOS_PAGO.get(pago['metodo'], pago['metodo'])}",
+        f"📅 Fecha: {date.fromisoformat(pago['fecha'][:10]):%d/%m/%Y}",
+    ]
+    if saldo > 0:
+        lineas.append(f"📌 Saldo pendiente: {soles(saldo)}")
+    return "\n".join(lineas + [
+        "", "Si tienes alguna consulta, escríbenos y con gusto te ayudamos. ¡Gracias por tu pago y por "
+        "confiar en nosotros, que tengas un lindo día! 😊"])
+
+
 def mensaje_presupuesto(paciente: dict, r: dict, maximo: int = 15) -> str:
     """
     El resumen que se escribe en WhatsApp: solo lo que paga el paciente. La
     rebaja y los pagos quedan para el consultorio. El PDF se adjunta a mano.
     """
-    def soles(n):
-        return f"S/ {n:,.2f}".removesuffix(".00")
-
     lineas = [f"Hola, {paciente['nombre'].split()[0]} 👋", f"Te saludamos de *{datos_clinica()['nombre']}* 🦷", "",
               "📋 *Tu presupuesto*"]
     for t in r["vigentes"][:maximo]:

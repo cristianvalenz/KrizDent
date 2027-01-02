@@ -8,7 +8,7 @@ from flask import (Blueprint, Response, abort, flash, jsonify, redirect,
 from routes.precios import catalogo
 from services import constantes
 from services.precios_sugeridos import CATEGORIAS_PRECIO
-from services.presupuesto import mensaje_presupuesto, precio_y_rebaja, resumen
+from services.presupuesto import mensaje_presupuesto, mensaje_recibo, precio_y_rebaja, resumen
 from services.whatsapp import numero
 from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
                                   ESTADOS_LABORATORIO, ESTADOS_ORTODONCIA,
@@ -216,12 +216,14 @@ def detalle(paciente_id):
         .order("fecha", desc=True).execute().data or []
     )
     pagos = (
-        sel("pagos", "*").eq("paciente_id", paciente_id)
+        sel("pagos", "*, tratamientos(descripcion)").eq("paciente_id", paciente_id)
         .order("fecha", desc=True).execute().data or []
     )
     cuenta = resumen(tratamientos, pagos)
     for t in tratamientos:
         t["precio"], t["rebaja"] = precio_y_rebaja(t)
+    for p in pagos:
+        p["mensaje"] = None if p["anulado"] else mensaje_recibo(paciente, p, cuenta["saldo"])
 
     consentimientos = (
         sel("consentimientos", "*").eq("paciente_id", paciente_id)
