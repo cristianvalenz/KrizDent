@@ -24,6 +24,7 @@ from psycopg import sql
 from services.constantes import MODULOS
 from services.entorno import RAIZ
 from services.fechas import hoy
+from services.precios_sugeridos import PRECIOS_SUGERIDOS
 from services.seguridad import clave_temporal
 
 USUARIO_APP = "krizdent_app"
@@ -187,6 +188,16 @@ def cargar_controles_demo(con) -> None:
                     (hoy() + timedelta(days=dias), motivo, documento, NOMBRES_DEMO))
 
 
+def cargar_precios(con) -> None:
+    """Precios sugeridos para empezar. No hace nada si el catálogo ya tiene algo."""
+    if con.execute("select 1 from precios limit 1").fetchone():
+        return
+    con.cursor().executemany(
+        "insert into precios (categoria, nombre, precio, referencia, sugerido, clinica_id) "
+        "select %s, %s, %s, %s, true, id from clinicas where slug = 'krizdent'", PRECIOS_SUGERIDOS)
+    print(f"Precios sugeridos agregados: {len(PRECIOS_SUGERIDOS)}")
+
+
 def escribir_configuracion(url: str, url_respaldo: str) -> None:
     valores = dict(dotenv_values(LOCAL)) if LOCAL.exists() else {}
     valores["DATABASE_URL"] = url
@@ -219,6 +230,7 @@ def main() -> int:
             crear_usuario_respaldo(con, a.base, clave_respaldo)
         with psycopg.connect(dbname=a.base, **datos) as con:
             crear_tablas(con)
+            cargar_precios(con)
             if a.demo:
                 cargar_demo(con)
                 cargar_recetas_demo(con)

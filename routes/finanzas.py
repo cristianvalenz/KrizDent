@@ -7,8 +7,11 @@ from services.caja import CERRADA, esta_cerrada
 from services.constantes import ESTADOS_TRATAMIENTO, METODOS_PAGO
 from services.dinero import leer_monto
 from services.fechas import hoy
+from services.presupuesto import mensaje_presupuesto, resumen
+from services.presupuesto_pdf import generar_presupuesto_pdf
 from services.recibo_pdf import generar_recibo_pdf
 from services.auth import dele, ins, sel, upd
+from services.whatsapp import enlace
 
 
 bp = Blueprint("finanzas", __name__)
@@ -68,30 +71,89 @@ def lista():
     )
 
 
+def _linea():
+    """La línea de presupuesto escrita en el formulario, o None si no es válida."""
+    f = request.form
+    descripcion = (f.get("descripcion") or "").strip()[:200]
+    precio = leer_monto(f.get("precio"), permite_cero=True)
+    rebaja = leer_monto(f.get("rebaja") or "0", permite_cero=True)
+    if rebaja is not None and precio is not None and f.get("rebaja_tipo") == "porcentaje":
+        rebaja = round(precio * rebaja / 100, 2)
+    pieza = f.get("pieza", type=int)
+    if not descripcion or precio is None:
+        flash("El tratamiento necesita descripción y un precio válido.", "danger")
+    elif rebaja is None or rebaja > precio:
+        flash("La rebaja no puede ser mayor que el precio.", "danger")
+    elif f.get("pieza") and not (pieza and 11 <= pieza <= 85):
+        flash("La pieza va del 11 al 85.", "danger")
+    else:
+        return {"descripcion": descripcion, "precio_lista": precio, "costo": round(precio - rebaja, 2),
+                "profesional_id": f.get("profesional_id", type=int), "pieza": pieza,
+                "estado": f.get("estado") if f.get("estado") in ESTADOS_TRATAMIENTO else "pendiente"}
+    return None
+
+
 @bp.route("/pacientes/<int:paciente_id>/tratamientos", methods=["POST"])
 def nuevo_tratamiento(paciente_id):
-    descripcion = (request.form.get("descripcion") or "").strip()
-    costo = leer_monto(request.form.get("costo") or "0", permite_cero=True)
-
-    if not descripcion or costo is None:
-        flash("El tratamiento necesita descripción y un costo válido.", "danger")
-        return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
-
-    profesional_id = request.form.get("profesional_id") or None
-    pieza = request.form.get("pieza") or None
-
-    ins("tratamientos", {
-        "paciente_id": paciente_id,
-        "descripcion": descripcion,
-        "costo": costo,
-        "fecha": hoy().isoformat(),
-        "estado": request.form.get("estado") or "pendiente",
-        "profesional_id": int(profesional_id) if profesional_id else None,
-        "pieza": int(pieza) if pieza else None,
-    }).execute()
-
-    flash("Tratamiento agregado al presupuesto.", "success")
+    datos = _linea()
+    if datos:
+        ins("tratamientos", {**datos, "paciente_id": paciente_id, "fecha": hoy().isoformat()}).execute()
+        flash("Tratamiento agregado al presupuesto.", "success")
     return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
+
+
+@bp.route("/tratamientos/<int:tratamiento_id>/editar", methods=["POST"])
+def editar_tratamiento(tratamiento_id):
+    """Corrige una línea o le aplica una rebaja. El catálogo no cambia."""
+    fila = sel("tratamientos", "paciente_id").eq("id", tratamiento_id).limit(1).execute().data
+    if not fila:
+        abort(404)
+    datos = _linea()
+    if datos:
+        upd("tratamientos", datos).eq("id", tratamiento_id).execute()
+        flash("Presupuesto actualizado.", "success")
+    return redirect(url_for("pacientes.detalle", paciente_id=fila[0]["paciente_id"]))
+
+
+def _presupuesto(paciente_id):
+    """El paciente y el resumen de su presupuesto."""
+    paciente = sel("pacientes", "*").eq("id", paciente_id).limit(1).execute().data
+    if not paciente:
+        abort(404)
+    return paciente[0], resumen(
+        sel("tratamientos", "*").eq("paciente_id", paciente_id).order("id").execute().data or [],
+        sel("pagos", "monto, anulado").eq("paciente_id", paciente_id).execute().data or [])
+
+
+@bp.route("/pacientes/<int:paciente_id>/presupuesto.pdf")
+def presupuesto_pdf(paciente_id):
+    paciente, datos = _presupuesto(paciente_id)
+    if not datos["vigentes"]:
+        flash("Agrega un tratamiento antes de imprimir el presupuesto.", "warning")
+        return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
+    modo = "attachment" if request.args.get("descargar") else "inline"
+    return Response(generar_presupuesto_pdf(paciente, datos), mimetype="application/pdf", headers={
+        "Content-Disposition": f'{modo}; filename="presupuesto-{paciente_id}.pdf"'})
+
+
+@bp.route("/pacientes/<int:paciente_id>/presupuesto/whatsapp", methods=["POST"])
+def presupuesto_whatsapp(paciente_id):
+    """
+    Guarda el celular si llega uno y devuelve el enlace wa.me con el resumen.
+    No envía nada: el mensaje lo revisa y lo manda una persona.
+    """
+    paciente, datos = _presupuesto(paciente_id)
+    if paciente["no_contactar"]:
+        return {"error": "Este paciente pidió que no le escriban."}, 409
+    if not datos["vigentes"]:
+        return {"error": "El presupuesto no tiene tratamientos."}, 409
+    telefono = (request.form.get("telefono") or "").strip()[:30] or paciente["telefono"]
+    direccion = enlace(telefono, mensaje_presupuesto(paciente, datos))
+    if not direccion:
+        return {"error": "Escribe un celular de 9 cifras que empiece con 9."}, 400
+    if telefono != paciente["telefono"]:
+        upd("pacientes", {"telefono": telefono}).eq("id", paciente_id).execute()
+    return {"enlace": direccion}
 
 
 @bp.route("/tratamientos/<int:tratamiento_id>/estado", methods=["POST"])

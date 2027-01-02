@@ -689,6 +689,15 @@ a:hover { color: var(--kd-clinico-alt); }
 .kd-importes dt { font-size: .84rem; font-weight: 400; color: var(--kd-texto-2); }
 .kd-importes dd { margin: 0; font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 
+.kd-importes small { font-size: .78rem; font-weight: 400; color: var(--kd-texto-2); }
+.kd-avance { display: block; width: 100%; height: 6px; margin-top: 4px; border: 0; border-radius: 3px; overflow: hidden; background: var(--kd-apagado); accent-color: var(--kd-clinico); appearance: none; }
+.kd-avance::-webkit-progress-bar { background: var(--kd-apagado); }
+.kd-avance::-webkit-progress-value { background: var(--kd-clinico); }
+.kd-avance::-moz-progress-bar { background: var(--kd-clinico); }
+.kd-enviar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 0 18px 16px; }
+.kd-precio-final { margin: 0; padding-top: 4px; color: var(--kd-texto-2); }
+.kd-precio-final output { font-weight: 600; font-size: 1.1rem; color: var(--kd-texto); }
+
 @media (max-width: 640px) {
     .kd-evolucion { grid-template-columns: minmax(0, 1fr) auto; }
     .kd-evolucion time { grid-column: 1; }

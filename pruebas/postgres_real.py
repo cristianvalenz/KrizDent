@@ -12,6 +12,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from urllib.parse import unquote
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -54,6 +55,7 @@ def setUpModule():
     for _ in range(2):   # repetirlo no debe fallar ni duplicar
         with psycopg.connect(dbname=BASE, **ADMIN) as con:
             pb.crear_tablas(con)
+            pb.cargar_precios(con)
             pb.cargar_demo(con)
             pb.cargar_recetas_demo(con)
             pb.cargar_controles_demo(con)
@@ -112,7 +114,7 @@ class Sistema(unittest.TestCase):
         self.post(c, f"/citas/{cita}/estado", data={"estado": "completada"})
         self.post(c, f"/citas/{cita}/recordatorio")
 
-        self.post(c, f"/pacientes/{pid}/tratamientos", data={"descripcion": "TX", "costo": "100.50", "pieza": "16"})
+        self.post(c, f"/pacientes/{pid}/tratamientos", data={"descripcion": "TX", "precio": "100.50", "pieza": "16"})
         tx = raiz("select id from tratamientos where descripcion='TX'")[0][0]
         self.post(c, f"/tratamientos/{tx}/estado", data={"estado": "completado"})
         self.post(c, f"/pacientes/{pid}/pagos", data={"monto": "30.25", "tratamiento_id": tx, "metodo": "efectivo"})
@@ -296,6 +298,52 @@ class Sistema(unittest.TestCase):
         r = c.post(f"/citas/{primera}/estado", data={"estado": "pendiente"},
                    headers={"Referer": "https://malo.example/x"})
         self.assertNotIn("malo", r.headers.get("Location", ""))
+
+    def test_9_precios_y_presupuesto(self):
+        c = self.entrar("krizdent")
+        pid, telefono = raiz("select id, telefono from pacientes where documento='00000006'")[0]
+        raiz_linea = lambda d: raiz("select id, precio_lista, costo from tratamientos where descripcion=%s", d)
+        self.assertEqual(raiz("select count(*) from precios where sugerido")[0][0], 25)
+        self.assertIn("Curación con resina", c.get(f"/pacientes/{pid}").get_data(True))
+
+        # Cambiar el catálogo no cambia lo ya presupuestado, y solo lo hace el titular.
+        linea = f"/pacientes/{pid}/tratamientos"
+        self.post(c, linea, data={"descripcion": "Resina <b>&", "precio": "180", "rebaja": "10", "rebaja_tipo": "porcentaje"})
+        tid, precio, costo = raiz_linea("Resina <b>&")[0]
+        self.assertEqual((float(precio), float(costo)), (180, 162))
+        resina = raiz("select id from precios where nombre='Curación con resina'")[0][0]
+        nuevo = {"nombre": "Curación con resina", "precio": "200", "categoria": "restauracion"}
+        self.post(self.entrar("asistente"), f"/precios/{resina}/editar", (403,), data=nuevo)
+        self.post(c, f"/precios/{resina}/editar", data=nuevo)
+        self.assertEqual(raiz("select precio, sugerido from precios where id=%s", resina), [(200, False)])
+        self.assertEqual(raiz_linea("Resina <b>&")[0][2], 162)
+        self.post(c, f"/precios/{resina}/editar", data={**nuevo, "precio": "nan"})
+        self.post(c, "/precios/sugeridos")
+        self.assertEqual(raiz("select count(*) from precios")[0][0], 25)
+
+        # Rebaja en soles, rebajas imposibles y datos que no sirven.
+        self.post(c, f"/tratamientos/{tid}/editar", data={"descripcion": "Resina <b>&", "precio": "180", "rebaja": "30"})
+        self.assertEqual(raiz_linea("Resina <b>&")[0][2], 150)
+        for malo in ({"rebaja": "181"}, {"rebaja": "101", "rebaja_tipo": "porcentaje"}, {"rebaja": "-5"},
+                     {"rebaja": "nan"}, {"precio": "inf"}, {"pieza": "999"}):
+            self.post(c, linea, data={"descripcion": "MALO", "precio": "180", **malo})
+        self.assertEqual(raiz_linea("MALO"), [])
+
+        pdf = c.get(f"/pacientes/{pid}/presupuesto.pdf?descargar=1")
+        self.assertTrue(pdf.data.startswith(b"%PDF") and "attachment" in pdf.headers["Content-Disposition"])
+
+        # WhatsApp: usa el celular de la ficha; si falta, lo pide y lo guarda.
+        wa = f"/pacientes/{pid}/presupuesto/whatsapp"
+        texto = unquote(self.post(c, wa).get_json()["enlace"])
+        self.assertTrue(texto.startswith(f"https://wa.me/51{telefono}?text=Hola Diego"), texto)
+        self.assertIn("S/ 150.00 (precio S/ 180.00, rebaja S/ 30.00)", texto)
+        raiz("update pacientes set telefono=null where id=%s returning id", pid)
+        self.post(c, wa, (400,))
+        self.post(c, wa, (400,), data={"telefono": "123"})
+        self.assertIn("wa.me/51987654321", self.post(c, wa, data={"telefono": "987 654 321"}).get_json()["enlace"])
+        self.assertEqual(raiz("select telefono from pacientes where id=%s", pid)[0][0], "987 654 321")
+        raiz("update pacientes set no_contactar=true where id=%s returning id", pid)
+        self.post(c, wa, (409,))
 
     def test_6_registro_de_cambios(self):
         c = self.entrar("krizdent")

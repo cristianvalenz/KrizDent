@@ -131,7 +131,9 @@ al terminar (necesita `PGPASSWORD`).
   anula con un motivo, no se borra.
 - **Seguimiento:** a quién escribir hoy, con un botón gratuito que abre WhatsApp.
 - **Actividad:** quién cambió qué y cuándo. Solo la ve el titular.
-- **Almacén, presupuestos, reportes y equipo.**
+- **Precios y presupuestos:** catálogo de precios sugeridos, rebaja por tratamiento,
+  PDF con avance y botón gratuito de WhatsApp. El PDF se adjunta a mano.
+- **Almacén, reportes y equipo.**
 
 ---
 

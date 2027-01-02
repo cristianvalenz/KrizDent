@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+{% block titulo %}Catálogo de precios{% endblock %}
+
+{% block contenido %}
+<div class="kd-encabezado">
+  <div>
+    <h1>Catálogo de precios</h1>
+    <p class="subtitulo">Son precios sugeridos: se llenan solos al hacer un presupuesto y ahí puedes aplicar una rebaja.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('finanzas.lista') }}">Presupuestos</a>
+    {% if es_titular %}<button class="btn btn-primary btn-sm" type="button" data-precio-nuevo>Agregar tratamiento</button>{% endif %}
+  </div>
+</div>
+
+{% if por_revisar %}
+  <p class="text-muted">{{ por_revisar }} {{ 'precio es' if por_revisar == 1 else 'precios son' }} de ejemplo, con su referencia al lado. Cámbialos por los de tu consultorio.</p>
+{% endif %}
+
+{% for clave, precios in grupos.items() %}
+  <div class="card mb-3">
+    <div class="card-header">{{ categorias[clave] }}</div>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <tbody>
+          {% for p in precios %}
+            <tr class="{{ 'text-muted' if not p.activo }}">
+              <td>{{ p.nombre }}{% if not p.activo %} <span class="small">(oculto)</span>{% endif %}</td>
+              <td class="small text-muted" style="width:38%">{% if p.sugerido %}Sugerido. Referencia: {{ p.referencia }}{% endif %}</td>
+              <td class="text-end dato" style="width:110px">S/ {{ '%.2f' | format(p.precio) }}</td>
+              {% if es_titular %}
+                <td class="text-end text-nowrap" style="width:150px">
+                  <button class="kd-enlace" type="button" data-precio-editar="{{ url_for('precios.editar', precio_id=p.id) }}"
+                          data-nombre="{{ p.nombre }}" data-precio="{{ '%.2f' | format(p.precio) }}" data-categoria="{{ p.categoria }}">Cambiar</button>
+                  <form class="d-inline ms-2" method="post" action="{{ url_for('precios.cambiar_estado', precio_id=p.id) }}">
+                    <input type="hidden" name="activo" value="{{ 0 if p.activo else 1 }}">
+                    <button class="kd-enlace" type="submit">{{ 'Ocultar' if p.activo else 'Mostrar' }}</button>
+                  </form>
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% else %}
+  <div class="card"><div class="kd-vacio py-5">
+    <strong>El catálogo está vacío</strong>
+    {% if es_titular %}
+      <form method="post" action="{{ url_for('precios.cargar_sugeridos') }}">
+        <button class="btn btn-primary btn-sm mt-2" type="submit">Cargar precios sugeridos</button>
+      </form>
+    {% else %}Lo llena el titular de la clínica.{% endif %}
+  </div></div>
+{% endfor %}
+
+{% if es_titular %}
+<div class="modal fade" id="modalPrecio" tabindex="-1" aria-labelledby="tituloPrecio" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" data-nuevo="{{ url_for('precios.nuevo') }}">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" id="tituloPrecio">Agregar tratamiento</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-12"><label class="form-label" for="precio_nombre">Tratamiento</label>
+          <input class="form-control" id="precio_nombre" name="nombre" maxlength="120" required></div>
+        <div class="col-md-7"><label class="form-label" for="precio_categoria">Grupo</label>
+          <select class="form-select" id="precio_categoria" name="categoria">
+            {% for clave, nombre in categorias.items() %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}
+          </select></div>
+        <div class="col-md-5"><label class="form-label" for="precio_monto">Precio sugerido (S/)</label>
+          <input class="form-control" type="number" step="0.01" min="0" id="precio_monto" name="precio" required></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary btn-sm" type="submit">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const caja = document.getElementById("modalPrecio");
+    if (!caja) return;
+    const form = caja.querySelector("form"), titulo = document.getElementById("tituloPrecio");
+    function abrir(nombre, accion, d) {
+      titulo.textContent = nombre;
+      form.action = accion;
+      form.nombre.value = d.nombre || "";
+      form.precio.value = d.precio || "";
+      form.categoria.value = d.categoria || "diagnostico";
+      bootstrap.Modal.getOrCreateInstance(caja).show();
+    }
+    document.querySelector("[data-precio-nuevo]").addEventListener("click", () => abrir("Agregar tratamiento", form.dataset.nuevo, {}));
+    document.querySelectorAll("[data-precio-editar]").forEach(b =>
+      b.addEventListener("click", () => abrir("Cambiar precio", b.dataset.precioEditar, b.dataset)));
+  })();
+</script>
+{% endblock %}

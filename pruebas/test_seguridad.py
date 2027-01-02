@@ -236,7 +236,7 @@ class Pruebas(unittest.TestCase):
             ("/historial/20/nueva", {"data": {"diagnostico": "x"}}),
             ("/historial/1/editar", {"data": {"paciente_id": "20", "diagnostico": "x"}}),
             ("/pacientes/20/pagos", {"data": {"monto": "5"}}),
-            ("/pacientes/20/tratamientos", {"data": {"descripcion": "x", "costo": "5"}}),
+            ("/pacientes/20/tratamientos", {"data": {"descripcion": "x", "precio": "5"}}),
             ("/laboratorio/pacientes/20/nuevo", {"data": {"descripcion": "x"}}),
             ("/citas/nueva", {"data": {"paciente_id": "20", "fecha_hora": "2027-01-02T10:00"}}),
         ]

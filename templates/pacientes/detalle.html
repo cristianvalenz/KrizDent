@@ -389,11 +389,11 @@
         <div class="card">
           <div class="card-header d-flex justify-content-between align-items-center">
             <span>Cuenta del paciente</span>
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap gap-2 justify-content-end">
               <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalPago">
                 Registrar pago
               </button>
-              <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalTratamiento">
+              <button class="btn btn-primary btn-sm" type="button" data-tratamiento-nuevo>
                 Agregar tratamiento
               </button>
             </div>
@@ -403,13 +403,32 @@
             <div><dt>Pagado</dt><dd>S/ {{ '%.2f' | format(total_pagado) }}</dd></div>
             <div><dt>{{ 'Saldo a favor' if saldo_pendiente < 0 else 'Falta pagar' }}</dt>
               <dd class="{{ 'kd-debe' if saldo_pendiente > 0 }}">S/ {{ '%.2f' | format(saldo_pendiente | abs) }}</dd></div>
+            {% if cuenta.rebaja %}<div><dt>Rebajas</dt><dd>S/ {{ '%.2f' | format(cuenta.rebaja) }}</dd></div>{% endif %}
+            {% if cuenta.vigentes %}
+              <div class="flex-grow-1" style="max-width:260px"><dt>Avance</dt>
+                <dd>{{ cuenta.avance }} % <small>{{ cuenta.hechos }} de {{ cuenta.vigentes | length }} terminados</small></dd>
+                <progress class="kd-avance" max="100" value="{{ cuenta.avance }}" aria-label="Avance del tratamiento"></progress></div>
+            {% endif %}
           </dl>
+          {% if cuenta.vigentes %}
+            <div class="kd-enviar">
+              <a class="btn btn-outline-secondary btn-sm" target="_blank" href="{{ url_for('finanzas.presupuesto_pdf', paciente_id=paciente.id) }}">Imprimir presupuesto</a>
+              {% if paciente.no_contactar %}
+                <span class="small text-muted">Pidió que no le escriban por WhatsApp.</span>
+              {% else %}
+                <button class="btn btn-outline-secondary btn-sm" type="button" data-enviar-whatsapp="{{ url_for('finanzas.presupuesto_whatsapp', paciente_id=paciente.id) }}"
+                        data-celular="{{ 'si' if celular_valido }}">Mandar por WhatsApp</button>
+                <span class="small text-muted">{% if celular_valido %}Se abre el chat de {{ paciente.telefono }} con el resumen escrito. {% else %}Te pedirá el celular. {% endif %}Para mandar también el PDF,
+                  <a href="{{ url_for('finanzas.presupuesto_pdf', paciente_id=paciente.id, descargar=1) }}">descárgalo</a> y adjúntalo en el chat.</span>
+              {% endif %}
+            </div>
+          {% endif %}
 
           {% if tratamientos %}
             <div class="table-responsive border-top">
               <table class="table table-sm align-middle mb-0">
                 <thead>
-                  <tr><th>Tratamiento</th><th>Profesional</th><th>Costo</th><th>Estado</th><th></th></tr>
+                  <tr><th>Tratamiento</th><th>Profesional</th><th>Precio final</th><th>Estado</th><th></th></tr>
                 </thead>
                 <tbody>
                   {% for t in tratamientos %}
@@ -419,7 +438,8 @@
                         <div class="text-muted" style="font-size:.7rem">{{ t.fecha | fecha }}</div>
                       </td>
                       <td class="small">{{ (profesionales | selectattr('id', 'equalto', t.profesional_id) | first).nombre if t.profesional_id else '—' }}</td>
-                      <td class="dato small">S/ {{ '%.2f' | format(t.costo) }}</td>
+                      <td class="dato small">S/ {{ '%.2f' | format(t.costo) }}
+                        {% if t.rebaja %}<div class="text-muted" style="font-size:.74rem"><s>S/ {{ '%.2f' | format(t.precio) }}</s>, rebaja S/ {{ '%.2f' | format(t.rebaja) }}</div>{% endif %}</td>
                       <td>
                         <form method="post" action="{{ url_for('finanzas.cambiar_estado_tratamiento', tratamiento_id=t.id) }}">
                           <select class="form-select form-select-sm" name="estado" onchange="this.form.requestSubmit()" style="font-size:.72rem">
@@ -429,8 +449,11 @@
                           </select>
                         </form>
                       </td>
-                      <td class="text-end">
-                        <form method="post" action="{{ url_for('finanzas.eliminar_tratamiento', tratamiento_id=t.id) }}"
+                      <td class="text-end text-nowrap">
+                        <button class="kd-enlace me-2" type="button" data-tratamiento-editar="{{ url_for('finanzas.editar_tratamiento', tratamiento_id=t.id) }}"
+                                data-descripcion="{{ t.descripcion }}" data-precio="{{ '%.2f' | format(t.precio) }}" data-rebaja="{{ '%.2f' | format(t.rebaja) if t.rebaja }}"
+                                data-estado="{{ t.estado }}" data-profesional="{{ t.profesional_id or '' }}" data-pieza="{{ t.pieza or '' }}">Editar o rebajar</button>
+                        <form class="d-inline" method="post" action="{{ url_for('finanzas.eliminar_tratamiento', tratamiento_id=t.id) }}"
                               onsubmit="return confirm('¿Eliminar este tratamiento del presupuesto?')">
                           <button class="kd-enlace peligro" type="submit">Eliminar</button>
                         </form>
@@ -649,23 +672,46 @@
 <!-- ================= MODAL: NUEVO TRATAMIENTO ================= -->
 <div class="modal fade" id="modalTratamiento" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <form class="modal-content" method="post" action="{{ url_for('finanzas.nuevo_tratamiento', paciente_id=paciente.id) }}">
+    <form class="modal-content" id="formTratamiento" method="post" action="{{ url_for('finanzas.nuevo_tratamiento', paciente_id=paciente.id) }}">
       <div class="modal-header">
-        <h5 class="modal-title">Agregar tratamiento · {{ paciente.nombre }}</h5>
+        <h5 class="modal-title" id="tituloTratamiento">Agregar tratamiento</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
       <div class="modal-body">
         <div class="row g-3">
+          {% if catalogo %}
+          <div class="col-12">
+            <label class="form-label" for="catalogo_tratamiento">Elegir del catálogo</label>
+            <select class="form-select" id="catalogo_tratamiento">
+              <option value="">Escribirlo a mano</option>
+              {% for clave, precios in catalogo.items() %}
+                <optgroup label="{{ categorias_precio[clave] }}">
+                  {% for p in precios %}<option value="{{ p.nombre }}" data-precio="{{ '%.2f' | format(p.precio) }}">{{ p.nombre }}: S/ {{ '%.2f' | format(p.precio) }}</option>{% endfor %}
+                </optgroup>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
           <div class="col-12">
             <label class="form-label" for="descripcion_tratamiento">Descripción</label>
-            <input class="form-control" id="descripcion_tratamiento" name="descripcion" required
+            <input class="form-control" id="descripcion_tratamiento" name="descripcion" required maxlength="200"
                    placeholder="Obturación pieza 36">
           </div>
           <div class="col-md-6">
-            <label class="form-label" for="costo_tratamiento">Costo (S/)</label>
-            <input class="form-control dato" type="number" step="0.01" min="0" id="costo_tratamiento"
-                   name="costo" required placeholder="150.00">
+            <label class="form-label" for="precio_tratamiento">Precio (S/)</label>
+            <input class="form-control dato" type="number" step="0.01" min="0" id="precio_tratamiento"
+                   name="precio" required placeholder="150.00">
           </div>
+          <div class="col-md-6">
+            <label class="form-label" for="rebaja_tratamiento">Rebaja (opcional)</label>
+            <div class="input-group">
+              <input class="form-control dato" type="number" step="0.01" min="0" id="rebaja_tratamiento" name="rebaja" placeholder="0">
+              <select class="form-select" name="rebaja_tipo" aria-label="Tipo de rebaja" style="max-width:76px">
+                <option value="soles">S/</option><option value="porcentaje">%</option>
+              </select>
+            </div>
+          </div>
+          <div class="col-12"><p class="kd-precio-final">Precio final: <output id="final_tratamiento" for="precio_tratamiento rebaja_tratamiento">S/ 0.00</output></p></div>
           <div class="col-md-6">
             <label class="form-label" for="estado_tratamiento">Estado</label>
             <select class="form-select" id="estado_tratamiento" name="estado">
@@ -694,6 +740,25 @@
         <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-dismiss="modal">Cancelar</button>
         <button class="btn btn-primary btn-sm" type="submit">Guardar</button>
       </div>
+    </form>
+  </div>
+</div>
+
+<!-- ================= MODAL: CELULAR PARA WHATSAPP ================= -->
+<div class="modal fade" id="modalCelular" tabindex="-1" aria-labelledby="tituloCelular" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <form class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" id="tituloCelular">Celular del paciente</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label" for="celular_whatsapp">Celular con WhatsApp</label>
+        <input class="form-control" id="celular_whatsapp" name="telefono" type="tel" inputmode="tel" maxlength="20" placeholder="987 654 321" required>
+        <p class="form-text mb-0">Queda guardado en su ficha. El 51 de Perú se agrega solo.</p>
+        <p class="kd-debe small mb-0 mt-2" role="alert"></p>
+      </div>
+      <div class="modal-footer"><button class="btn btn-primary btn-sm" type="submit">Guardar y abrir WhatsApp</button></div>
     </form>
   </div>
 </div>
@@ -911,10 +976,76 @@
   }
 
   function vincularAPresupuesto(pieza, descripcion) {
-    document.getElementById('descripcion_tratamiento').value = descripcion;
-    document.getElementById('pieza_tratamiento').value = pieza;
-    const modal = new bootstrap.Modal(document.getElementById('modalTratamiento'));
-    modal.show();
+    abrirTratamiento('Agregar tratamiento', null, { descripcion, pieza });
   }
+
+  // El mismo formulario agrega una línea o la corrige, y calcula el precio final.
+  const formTratamiento = document.getElementById("formTratamiento");
+  const destinoNuevo = formTratamiento.action;
+  const catalogoTratamiento = document.getElementById("catalogo_tratamiento");
+
+  function calcularFinal() {
+    const precio = Number(formTratamiento.precio.value) || 0;
+    let rebaja = Number(formTratamiento.rebaja.value) || 0;
+    if (formTratamiento.rebaja_tipo.value === "porcentaje") rebaja = precio * rebaja / 100;
+    const sobra = rebaja > precio;
+    formTratamiento.rebaja.setCustomValidity(sobra ? "La rebaja no puede ser mayor que el precio." : "");
+    document.getElementById("final_tratamiento").textContent = sobra ? "revisa la rebaja" : "S/ " + (precio - rebaja).toFixed(2);
+  }
+
+  function abrirTratamiento(titulo, destino, d) {
+    formTratamiento.reset();
+    formTratamiento.action = destino || destinoNuevo;
+    document.getElementById("tituloTratamiento").textContent = titulo;
+    for (const campo of ["descripcion", "precio", "rebaja", "pieza"]) formTratamiento[campo].value = d[campo] || "";
+    formTratamiento.estado.value = d.estado || "pendiente";
+    formTratamiento.profesional_id.value = d.profesional || "";
+    calcularFinal();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("modalTratamiento")).show();
+  }
+
+  formTratamiento.addEventListener("input", calcularFinal);
+  if (catalogoTratamiento) catalogoTratamiento.addEventListener("change", () => {
+    const elegido = catalogoTratamiento.selectedOptions[0];
+    if (!elegido.value) return;
+    formTratamiento.descripcion.value = elegido.value;
+    formTratamiento.precio.value = elegido.dataset.precio;
+    calcularFinal();
+  });
+  document.querySelector("[data-tratamiento-nuevo]").addEventListener("click", () => abrirTratamiento("Agregar tratamiento", null, {}));
+  document.querySelectorAll("[data-tratamiento-editar]").forEach(b =>
+    b.addEventListener("click", () => abrirTratamiento("Editar tratamiento", b.dataset.tratamientoEditar, b.dataset)));
+
+  // WhatsApp: si falta el celular se pide aquí mismo y queda en la ficha.
+  (function () {
+    const boton = document.querySelector("[data-enviar-whatsapp]");
+    if (!boton) return;
+    const caja = document.getElementById("modalCelular"), form = caja.querySelector("form");
+    const modal = bootstrap.Modal.getOrCreateInstance(caja);
+
+    async function abrirChat(datos) {
+      // La pestaña se abre antes de esperar al servidor: si no, el navegador la bloquea.
+      const pestana = window.open("", "_blank");
+      let r;
+      try {
+        r = await (await fetch(boton.dataset.enviarWhatsapp, { method: "POST", body: datos })).json();
+      } catch (e) { r = { error: "No se pudo conectar. Inténtalo otra vez." }; }
+      if (r.enlace) {
+        if (pestana) { pestana.opener = null; pestana.location.href = r.enlace; } else location.href = r.enlace;
+      } else if (pestana) pestana.close();
+      return r.error;
+    }
+    boton.addEventListener("click", async () => {
+      if (!boton.dataset.celular) { modal.show(); return; }
+      const error = await abrirChat(new FormData());
+      if (error) alert(error);
+    });
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const error = await abrirChat(new FormData(form));
+      form.querySelector("[role=alert]").textContent = error || "";
+      if (!error) location.reload();
+    });
+  })();
 </script>
 {% endblock %}

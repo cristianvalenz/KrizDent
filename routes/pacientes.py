@@ -5,7 +5,11 @@ from datetime import datetime
 from flask import (Blueprint, Response, abort, flash, jsonify, redirect,
                    render_template, request, url_for)
 
+from routes.precios import catalogo
 from services import constantes
+from services.precios_sugeridos import CATEGORIAS_PRECIO
+from services.presupuesto import precio_y_rebaja, resumen
+from services.whatsapp import numero
 from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
                                   ESTADOS_LABORATORIO, ESTADOS_ORTODONCIA,
                                   ESTADOS_PIEZA, ESTADOS_TRATAMIENTO,
@@ -215,9 +219,9 @@ def detalle(paciente_id):
         sel("pagos", "*").eq("paciente_id", paciente_id)
         .order("fecha", desc=True).execute().data or []
     )
-    total_presupuestado = sum(float(t["costo"]) for t in tratamientos if t["estado"] != "cancelado")
-    total_pagado = sum(float(p["monto"]) for p in pagos if not p["anulado"])
-    saldo_pendiente = round(total_presupuestado - total_pagado, 2)
+    cuenta = resumen(tratamientos, pagos)
+    for t in tratamientos:
+        t["precio"], t["rebaja"] = precio_y_rebaja(t)
 
     consentimientos = (
         sel("consentimientos", "*").eq("paciente_id", paciente_id)
@@ -288,9 +292,9 @@ def detalle(paciente_id):
         arcadas=ARCADAS,
         tratamientos=tratamientos,
         pagos=pagos,
-        total_presupuestado=total_presupuestado,
-        total_pagado=total_pagado,
-        saldo_pendiente=saldo_pendiente, estados_cita=constantes.ESTADOS_CITA,
+        cuenta=cuenta, total_presupuestado=cuenta["total"], total_pagado=cuenta["pagado"],
+        catalogo=catalogo(), categorias_precio=CATEGORIAS_PRECIO,
+        celular_valido=bool(numero(paciente["telefono"])), saldo_pendiente=cuenta["saldo"], estados_cita=constantes.ESTADOS_CITA,
         estados_tratamiento=ESTADOS_TRATAMIENTO,
         metodos_pago=METODOS_PAGO,
         consentimientos=consentimientos,

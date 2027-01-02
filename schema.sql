@@ -298,6 +298,26 @@ create table if not exists tratamientos (
 );
 create index if not exists idx_tratamientos_paciente on tratamientos (paciente_id);
 
+-- El precio antes de la rebaja. «costo» es siempre lo que paga el paciente, así
+-- que la rebaja es precio_lista - costo. Vacío en lo registrado antes.
+alter table tratamientos add column if not exists precio_lista numeric(10,2);
+alter table tratamientos drop constraint if exists tratamientos_rebaja_check;
+alter table tratamientos add constraint tratamientos_rebaja_check
+    check (precio_lista is null or (precio_lista >= costo and precio_lista < 'NaN'));
+
+-- Catálogo de precios sugeridos. Se copia al presupuesto: cambiarlo no altera
+-- los presupuestos ya hechos. «sugerido» marca los de ejemplo, sin revisar.
+create table if not exists precios (
+    id         bigserial primary key,
+    nombre     text not null,
+    categoria  text not null default 'otros',
+    precio     numeric(10,2) not null check (precio >= 0 and precio < 'NaN'),
+    referencia text,
+    sugerido   boolean not null default false,
+    activo     boolean not null default true,
+    creado_en  timestamptz not null default now()
+);
+
 create table if not exists pagos (
     id             bigserial primary key,
     paciente_id    bigint not null references pacientes(id) on delete cascade,
@@ -574,7 +594,7 @@ declare
     tablas text[] := array[
         'cajas','citas','consentimientos','contactos','controles','gastos','historial','historial_imagenes',
         'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
-        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','productos_almacen',
+        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','precios','productos_almacen',
         'profesionales','recetas','trabajos_laboratorio','tratamientos'
     ];
 begin
@@ -616,7 +636,7 @@ begin
     foreach t in array array[
         'cajas','citas','consentimientos','contactos','controles','gastos','historial','historial_imagenes',
         'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
-        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','productos_almacen',
+        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','precios','productos_almacen',
         'profesionales','recetas','trabajos_laboratorio','tratamientos','usuarios'
     ] loop
         execute format('drop trigger if exists anotar on %I', t);
@@ -646,7 +666,7 @@ begin
     foreach t in array array[
         'cajas','citas','consentimientos','contactos','controles','gastos','historial','historial_imagenes',
         'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
-        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','productos_almacen',
+        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','precios','productos_almacen',
         'profesionales','recetas','trabajos_laboratorio','tratamientos'
     ] loop
         execute format('alter table %I enable row level security', t);

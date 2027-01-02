@@ -8,6 +8,7 @@
     <h1>Presupuestos</h1>
     <p class="subtitulo">Todos los tratamientos presupuestados, de todos los pacientes.</p>
   </div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('precios.lista') }}">Catálogo de precios</a>
 </div>
 
 <form class="card mb-3" method="get" action="{{ url_for('finanzas.lista') }}">
