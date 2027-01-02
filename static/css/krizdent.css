@@ -416,112 +416,44 @@ a:hover { color: var(--kd-clinico-alt); }
     overflow-x: auto;      /* en móvil se desplaza en horizontal, no se deforma */
     padding: 6px 0;
 }
-.kd-odontograma svg { display: block; min-width: 660px; max-width: 1040px; margin: 0 auto; }
+.kd-odontograma svg { display: block; min-width: 860px; max-width: 1180px; margin: 0 auto; }
 
-/* Fondo tenue de cada arcada, detrás de todo el diagrama */
-.kd-banda-arcada { fill: var(--kd-papel-2); }
-
-/* Cada diente es un <g> con clase .diente: silueta anatómica + 5 caras clickeables */
+/* Cada .diente junta la vista desde arriba (con sus caras), el número y una
+   zona invisible que también toma el clic sobre la raíz y la corona. */
 .diente { cursor: pointer; }
-.diente .borde-diente {
-    fill: none;
-    stroke: #A9BAC4;
-    stroke-width: 1.3;
-    pointer-events: none;
-}
-.diente .cara-diente {
-    fill: #FFFFFF;
-    stroke: #C6D0D6;
-    stroke-width: .75;
-    transition: fill .12s, stroke .12s;
-}
-/* Al pasar el mouse se resalta la pieza completa: silueta, cuadro y número */
-.diente:hover .borde-diente { stroke: var(--kd-clinico); stroke-width: 2.2; }
-.diente:hover .silueta-corona,
-.diente:hover .silueta-raiz { stroke: var(--kd-clinico); }
-.diente:hover .numero-pieza { fill: var(--kd-clinico); }
-/* ...y el sector concreto que se va a pintar, para no marcar la cara equivocada */
-.diente .cara-diente:hover { stroke: var(--kd-papel-texto); stroke-width: 1.8; }
-
 .diente:focus { outline: none; }
-.diente:focus-visible .borde-diente {
-    stroke: var(--kd-papel-texto);
-    stroke-width: 2.6;
-}
+.zona-diente { fill: transparent; stroke: none; }
+.diente:hover .zona-diente { fill: rgba(31, 111, 196, .06); }
+.diente.elegido .zona-diente { fill: rgba(31, 111, 196, .1); }
+.diente:focus-visible .zona-diente { stroke: var(--kd-papel-texto); stroke-width: 3; }
+.diente-arriba * { pointer-events: none; }
+.diente-arriba .cara-diente { pointer-events: all; }
+/* El sector que se va a marcar, para no equivocar la cara */
+.diente-arriba .cara-diente:hover { fill: rgba(31, 111, 196, .2); }
 .diente .numero-pieza {
     font-family: "Instrument Sans", system-ui, sans-serif;
-    font-size: 11px;
+    font-size: 25px;
     fill: var(--kd-texto-3);
     text-anchor: middle;
     user-select: none;
-    transition: fill .12s;
 }
+.diente:hover .numero-pieza, .diente.elegido .numero-pieza { fill: var(--kd-clinico); }
 .diente.marcado .numero-pieza { fill: var(--kd-papel-texto); font-weight: 600; }
 
-/* Silueta anatómica: solo referencia visual, no es clickeable. Refleja el
-   mismo estado que el cuadro de caras (ver data-pieza en el JS). */
-.diente-silueta path { stroke-linejoin: round; stroke-linecap: round; transition: fill .12s, opacity .12s; }
-.silueta-corona { fill: url(#kd-esmalte); stroke: #A8977A; stroke-width: 1.1; }
-.silueta-raiz { fill: url(#kd-raiz); stroke: #B39F78; stroke-width: 1; }
-.silueta-relieve { fill: none; stroke: #CDBE9E; stroke-width: .9; }
-.silueta-mancha { fill: none; stroke: none; }
-.diente-silueta:not([data-estado="sano"]) .silueta-mancha { display: none; }
-
-/* Ausente: no queda nada de la pieza — corona y raíz se apagan por igual. */
-.diente-silueta[data-estado="ausente"] .silueta-corona,
-.diente-silueta[data-estado="ausente"] .silueta-raiz {
-    fill: var(--kd-apagado);
-    stroke-dasharray: 3 2;
-    opacity: .5;
+/* Panel del diente elegido */
+.kd-panel-diente { border-top: 1px solid var(--kd-mineral); margin-top: 12px; padding-top: 14px; }
+.kd-panel-diente .cabeza { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.kd-panel-diente h2 { font-size: 1.1rem; margin: 0; }
+.kd-panel-diente h3 { font-size: .85rem; font-weight: 600; margin: 0 0 6px; color: var(--kd-texto-2); }
+.kd-panel-diente .cuerpo { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px 28px; }
+.kd-panel-diente .fila {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 8px 0; border-top: 1px solid var(--kd-mineral); font-size: .9rem;
 }
+.kd-panel-diente .fila > :last-child:not(:first-child) { flex: none; }
+.kd-panel-diente .fila strong { font-weight: 600; }
 
-/* Remanente radicular: la corona está destruida (se apaga), pero la raíz
-   sigue en el hueso — se resalta en el mismo color que el cuadro de caras. */
-.diente-silueta[data-estado="remanente_radicular"] .silueta-corona {
-    fill: var(--kd-apagado);
-    stroke-dasharray: 2 2;
-    opacity: .35;
-}
-.diente-silueta[data-estado="remanente_radicular"] .silueta-raiz {
-    fill: #D64545;
-    stroke: #A93636;
-    stroke-width: 1.2;
-    opacity: 1;
-}
-
-/* Corona (prótesis fija): se resalta el contorno sobre la corona anatómica. */
-.diente-silueta[data-estado="corona_buena"] .silueta-corona {
-    fill: #CFE6DD;
-    stroke: #2E8B6E;
-    stroke-width: 1.6;
-}
-.diente-silueta[data-estado="corona_mala"] .silueta-corona {
-    fill: #F7DFC4;
-    stroke: #E08E3C;
-    stroke-width: 1.6;
-}
-
-/* La X de pieza ausente se dibuja encima del cuadro de caras */
-.diente .marca-ausente { stroke: var(--kd-texto-2); stroke-width: 2; display: none; }
-.diente[data-estado="ausente"] .marca-ausente { display: block; }
-.diente[data-estado="ausente"] .cara-diente { fill: var(--kd-apagado); }
-
-/* Marca de perno: mango + cabeza redondeada, independiente del estado de la pieza */
-.diente .marca-perno { display: none; }
-.diente[data-perno="true"] .marca-perno { display: block; }
-.diente .perno-mango { stroke: var(--kd-papel-texto); stroke-width: 1.6; }
-.diente .perno-cabeza { fill: var(--kd-papel-texto); }
-
-.kd-cuadrante-rotulo {
-    font-family: "Instrument Sans", system-ui, sans-serif;
-    font-size: 9.5px;
-    font-weight: 500;
-
-    fill: var(--kd-texto-3);
-    text-anchor: middle;
-    user-select: none;
-}
-.kd-eje-central { stroke: #C6D0D6; stroke-width: 1; stroke-dasharray: 3 3; }
+.kd-eje-central { stroke: #C6D0D6; stroke-width: 1.6; stroke-dasharray: 7 7; fill: none; }
 
 /* Barra de pinceles: se elige uno y luego se pintan los dientes.
    Los grupos separan el alcance del pincel (una cara, la pieza entera, el perno). */
@@ -560,28 +492,10 @@ a:hover { color: var(--kd-clinico-alt); }
     border-color: var(--kd-texto);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--kd-texto) 14%, transparent);
 }
-.kd-pincel .muestra {
-    width: 14px; height: 14px;
-    border-radius: 3px;
-    border: 1px solid rgba(22, 35, 46, .22);
-}
+.kd-pincel svg { display: block; width: 17px; height: 32px; margin: -3px 0; }
 
 /* Línea de ayuda breve bajo una barra de herramientas */
 .kd-pista { font-size: .8rem; color: var(--kd-texto-2); }
-
-/* Muestra del pincel de perno: una línea vertical, no un color de estado */
-.kd-muestra-perno {
-    background: var(--kd-esmalte);
-    position: relative;
-}
-.kd-muestra-perno::after {
-    content: "";
-    position: absolute;
-    left: 50%; top: 2px; bottom: 2px;
-    width: 2px;
-    background: var(--kd-tinta);
-    transform: translateX(-50%);
-}
 
 .kd-mordida { border-top: 1px solid var(--kd-mineral); padding-top: 12px; }
 

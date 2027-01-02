@@ -182,50 +182,46 @@
             <!-- Barra de pinceles: se elige uno y luego se pinta sobre el diagrama.
                  Agrupada por alcance, porque no es lo mismo marcar una cara que
                  la pieza entera. -->
+            {% macro pincel(nivel, clave, nombre, muestra, ayuda) %}
+              <button class="kd-pincel" type="button" data-nivel="{{ nivel }}" data-estado="{{ clave }}" aria-pressed="false" title="{{ ayuda }}">
+                <span data-muestra='{{ muestra | tojson }}'></span>{{ nombre }}
+              </button>
+            {% endmacro %}
             <div class="kd-barra-pincel mb-3">
               <div class="kd-pincel-grupo">
-                <span class="kd-pincel-titulo">Por cara</span>
-                <div class="kd-paleta">
-                  {% for clave in ["caries", "obturado", "obturado_mal"] %}
-                    {% set info = estados_cara[clave] %}
-                    <button class="kd-pincel" type="button" data-estado="{{ clave }}" data-nivel="cara"
-                            title="Pinta solo el sector exacto (oclusal, mesial, distal, vestibular o lingual) donde hagas clic.">
-                      <span class="muestra" style="background:{{ info.color }}"></span>
-                      {{ info.corto }}
-                    </button>
-                  {% endfor %}
-                </div>
+                <span class="kd-pincel-titulo">Consultar</span>
+                <button class="kd-pincel activo" type="button" data-nivel="ver" data-estado="ver" aria-pressed="true"
+                        title="Abre el panel del diente: estado, tratamientos y cambios.">
+                  <span data-muestra="{}"></span>Ver diente
+                </button>
+              </div>
+
+              <div class="kd-pincel-grupo">
+                <span class="kd-pincel-titulo">Una cara</span>
+                {% for clave in ["caries", "obturado", "obturado_mal"] %}
+                  {{ pincel("cara", clave, estados_cara[clave].corto, {"caras": {"vestibular": clave}},
+                            "Marca solo la cara donde hagas clic. Otro clic la quita.") }}
+                {% endfor %}
+              </div>
+
+              <div class="kd-pincel-grupo">
+                <span class="kd-pincel-titulo">Raíz</span>
+                {{ pincel("endodoncia", "pendiente", "Endodoncia por hacer", {"endodoncia": "pendiente"}, "Otro clic la quita.") }}
+                {{ pincel("endodoncia", "hecha", "Endodoncia hecha", {"endodoncia": "hecha"}, "Otro clic la quita.") }}
+                {{ pincel("perno", "perno", "Perno", {"perno": true}, "Otro clic lo quita.") }}
               </div>
 
               <div class="kd-pincel-grupo">
                 <span class="kd-pincel-titulo">Pieza completa</span>
-                <div class="kd-paleta">
-                  {% for clave in ["sano", "ausente", "corona_buena", "corona_mala", "remanente_radicular"] %}
-                    {% set info = estados_pieza[clave] %}
-                    <button class="kd-pincel" type="button" data-estado="{{ clave }}" data-nivel="pieza"
-                            title="Pinta el diente entero al hacer clic en cualquier parte de él.">
-                      <span class="muestra" style="background:{{ info.color }}"></span>
-                      {{ info.corto }}
-                    </button>
-                  {% endfor %}
-                </div>
-              </div>
-
-              <div class="kd-pincel-grupo">
-                <span class="kd-pincel-titulo">Perno</span>
-                <div class="kd-paleta">
-                  <button class="kd-pincel" type="button" data-estado="perno" data-nivel="perno"
-                          title="Independiente de la corona: una pieza puede tener perno sin corona, o corona sin perno. Clic en la pieza para alternar.">
-                    <span class="muestra kd-muestra-perno"></span>
-                    Alternar perno
-                  </button>
-                </div>
+                {% for clave in ["corona_buena", "corona_mala", "implante", "remanente_radicular", "ausente", "sano"] %}
+                  {{ pincel("pieza", clave, estados_pieza[clave].corto, {"estado": clave}, "Marca el diente entero.") }}
+                {% endfor %}
               </div>
             </div>
 
             <p class="kd-pista mb-2">
-              Elige un pincel y haz clic sobre el diagrama. Cada cambio se guarda solo.
-              Al pasar el mouse sobre un sector verás de qué cara se trata.
+              Con «Ver diente», haz clic en una pieza para ver su historia. Para marcar, elige antes qué vas a marcar.
+              Azul es lo que ya está hecho y rojo lo que falta tratar. Cada cambio se guarda solo.
             </p>
 
             <!-- El JS lee estos data-* y dibuja el SVG dentro del contenedor -->
@@ -239,6 +235,10 @@
                  data-nombres-cara='{{ caras_pieza | tojson }}'
                  data-ortodoncia='{{ ortodoncia | tojson }}'
                  data-estados-orto='{{ estados_ortodoncia | tojson }}'></div>
+
+            <div class="kd-panel-diente" id="panel-diente" aria-live="polite">
+              <p class="kd-pista mb-0">Haz clic en un diente para ver su estado, sus tratamientos y sus cambios.</p>
+            </div>
 
             <!-- Aparato ortodóntico: fijo (línea recta entre 2 piezas) o removible
                  (zigzag sobre toda la arcada), según la norma del odontograma clínico. -->
@@ -317,16 +317,17 @@
           {% if plan_tratamiento %}
             <div class="table-responsive">
               <table class="table table-sm align-middle mb-0">
-                <thead><tr><th>Pieza</th><th>Hallazgo</th><th></th></tr></thead>
+                <thead><tr><th>Pieza</th><th>Hallazgo</th><th>Tratamiento sugerido</th><th></th></tr></thead>
                 <tbody>
                   {% for h in plan_tratamiento %}
                     <tr>
                       <td class="dato small">{{ h.pieza }}</td>
-                      <td class="small">{{ colores_odontograma[h.estado].etiqueta }}</td>
+                      <td class="small">{{ h.texto }}</td>
+                      <td class="small">{{ h.sugerido }}{% if h.precio is not none %} · S/ {{ "%.2f" | format(h.precio) }}{% endif %}</td>
                       <td class="text-end">
-                        <button class="btn btn-outline-secondary btn-sm"
-                                onclick="vincularAPresupuesto('{{ h.pieza }}', '{{ colores_odontograma[h.estado].etiqueta }} pieza {{ h.pieza }}')">
-                          Vincular a presupuesto
+                        <button class="btn btn-outline-secondary btn-sm" type="button"
+                                onclick='vincularAPresupuesto({{ h.pieza }}, {{ h.sugerido | tojson }}, {{ h.precio | tojson }})'>
+                          Pasar al presupuesto
                         </button>
                       </td>
                     </tr>
@@ -337,7 +338,7 @@
           {% else %}
             <div class="kd-vacio py-4">
               <strong>Sin hallazgos pendientes</strong>
-              Todas las piezas están marcadas como sanas en el odontograma.
+              No hay nada por tratar en el odontograma.
             </div>
           {% endif %}
         </div>
@@ -938,6 +939,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/dientes.js') }}"></script>
 <script src="{{ url_for('static', filename='js/odontograma.js') }}"></script>
 <script>
   const PACIENTE_ID_ACTUAL = {{ paciente.id }};
@@ -984,8 +986,8 @@
       .then(data => { if (data.ok) location.reload(); });
   }
 
-  function vincularAPresupuesto(pieza, descripcion) {
-    abrirTratamiento('Agregar tratamiento', null, { descripcion, pieza });
+  function vincularAPresupuesto(pieza, descripcion, precio) {
+    abrirTratamiento(`Agregar tratamiento a la pieza ${pieza}`, null, { descripcion, pieza, precio });
   }
 
   // El mismo formulario agrega una línea o la corrige, y calcula el precio final.

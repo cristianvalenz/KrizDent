@@ -106,7 +106,7 @@ class Base:
             "pacientes": [{"id": 10, "clinica_id": 1, "nombre": "P1", "activo": True},
                           {"id": 20, "clinica_id": 2, "nombre": "P2", "activo": True}],
             "odontograma": [{"id": 1, "clinica_id": 2, "paciente_id": 20, "pieza": 11,
-                             "estado": "sano", "con_perno": False}],
+                             "estado": "sano", "con_perno": False, "endodoncia": ""}],
             "historial": [{"id": 1, "clinica_id": 2, "paciente_id": 20}],
         }
 
@@ -232,6 +232,7 @@ class Pruebas(unittest.TestCase):
         antes = repr({k: v for k, v in self.base.tablas.items() if k != "usuarios"})
         envios = [
             ("/odontograma/20", {"json": {"pieza": 11, "estado": "ausente"}}),
+            ("/odontograma/20/endodoncia", {"json": {"pieza": 11, "endodoncia": "hecha"}}),
             ("/odontograma/20/cara", {"json": {"pieza": 11, "cara": "oclusal", "estado": "caries"}}),
             ("/historial/20/nueva", {"data": {"diagnostico": "x"}}),
             ("/historial/1/editar", {"data": {"paciente_id": "20", "diagnostico": "x"}}),

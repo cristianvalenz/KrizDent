@@ -6,7 +6,7 @@ manda un POST con la pieza y su nuevo estado. Se responde JSON, no HTML,
 para que la página no se recargue mientras el odontólogo marca piezas.
 
 Hay dos niveles de estado:
-  - Pieza completa (tabla "odontograma"): sano, ausente, corona.
+  - Pieza completa (tabla "odontograma"): sano, ausente, corona, implante.
   - Por cara (tabla "odontograma_caras"): sano, caries, obturado — una
     caries u obturación se documenta en la cara donde está, no en toda
     la pieza.
@@ -14,9 +14,10 @@ Hay dos niveles de estado:
 
 from flask import Blueprint, abort, jsonify, request
 
-from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
+from services.constantes import (ARCADAS, CARAS_PIEZA, ENDODONCIA, ESTADOS_CARA,
                                   ESTADOS_ORTODONCIA, ESTADOS_PIEZA,
-                                  TIPOS_ORTODONCIA)
+                                  ESTADOS_TRATAMIENTO, TIPOS_ORTODONCIA)
+from services.dientes import hallazgos, historia, leer
 from services.fechas import hoy
 from services.auth import dele, ins, sel, ups
 
@@ -34,13 +35,27 @@ PIEZAS_VALIDAS = {
 
 @bp.route("/<int:paciente_id>", methods=["GET"])
 def obtener(paciente_id):
-    """Devuelve {"11": {"estado": "caries", "perno": false}, ...} para pintar el diagrama."""
-    filas = (
-        sel("odontograma", "pieza, estado, con_perno")
-        .eq("paciente_id", paciente_id).execute().data or []
-    )
+    """Devuelve {"11": {"estado": "caries", "perno": false, "endodoncia": ""}, ...}."""
+    return jsonify(leer(paciente_id)[0])
+
+
+@bp.route("/<int:paciente_id>/pieza/<int:pieza>", methods=["GET"])
+def ver_pieza(paciente_id, pieza):
+    """Todo lo de un diente: hallazgos con precio sugerido, tratamientos y cambios."""
+    if pieza not in PIEZAS_VALIDAS:
+        abort(404)
+    piezas, caras = leer(paciente_id)
+    clave = str(pieza)
+    precios = sel("precios", "nombre, precio").eq("activo", True).execute().data or []
+    tratamientos = (sel("tratamientos", "descripcion, costo, fecha, estado")
+                    .eq("paciente_id", paciente_id).eq("pieza", pieza)
+                    .order("fecha", desc=True).order("id", desc=True).execute().data or [])
     return jsonify({
-        str(f["pieza"]): {"estado": f["estado"], "perno": f["con_perno"]} for f in filas
+        "hallazgos": hallazgos({clave: piezas.get(clave, {})}, {clave: caras.get(clave, {})},
+                               precios, solo_pendientes=False),
+        "tratamientos": [{"descripcion": t["descripcion"], "costo": float(t["costo"]), "fecha": str(t["fecha"]),
+                          "estado": ESTADOS_TRATAMIENTO[t["estado"]]} for t in tratamientos],
+        "historia": historia(paciente_id, pieza),
     })
 
 
@@ -108,17 +123,27 @@ def guardar_perno(paciente_id):
     return jsonify({"ok": True, "pieza": pieza, "perno": perno})
 
 
+@bp.route("/<int:paciente_id>/endodoncia", methods=["POST"])
+def guardar_endodoncia(paciente_id):
+    """Body JSON: {"pieza": 36, "endodoncia": "pendiente" | "hecha" | ""}"""
+    datos = request.get_json(silent=True) or {}
+    pieza, valor = datos.get("pieza"), datos.get("endodoncia")
+    if pieza not in PIEZAS_VALIDAS or valor not in ("", *ENDODONCIA):
+        return jsonify({"ok": False, "error": "Pieza o endodoncia inválida."}), 400
+
+    existente = (sel("odontograma", "estado").eq("paciente_id", paciente_id)
+                 .eq("pieza", pieza).limit(1).execute().data)
+    ups("odontograma",
+        {"paciente_id": paciente_id, "pieza": pieza, "endodoncia": valor,
+         "estado": existente[0]["estado"] if existente else "sano"},
+        on_conflict="paciente_id,pieza").execute()
+    return jsonify({"ok": True, "pieza": pieza, "endodoncia": valor})
+
+
 @bp.route("/<int:paciente_id>/caras", methods=["GET"])
 def obtener_caras(paciente_id):
     """Devuelve {"36": {"oclusal": "caries", "mesial": "obturado"}, ...}."""
-    filas = (
-        sel("odontograma_caras", "pieza, cara, estado")
-        .eq("paciente_id", paciente_id).execute().data or []
-    )
-    resultado: dict = {}
-    for f in filas:
-        resultado.setdefault(str(f["pieza"]), {})[f["cara"]] = f["estado"]
-    return jsonify(resultado)
+    return jsonify(leer(paciente_id)[1])
 
 
 @bp.route("/<int:paciente_id>/cara", methods=["POST"])
@@ -238,20 +263,7 @@ def guardar_version(paciente_id, tipo):
     if tipo not in ("inicial", "alta"):
         abort(400)
 
-    filas = (
-        sel("odontograma", "pieza, estado, con_perno")
-        .eq("paciente_id", paciente_id).execute().data or []
-    )
-    odontograma_actual = {str(f["pieza"]): {"estado": f["estado"], "perno": f["con_perno"]} for f in filas}
-
-    filas_caras = (
-        sel("odontograma_caras", "pieza, cara, estado")
-        .eq("paciente_id", paciente_id).execute().data or []
-    )
-    caras_actual: dict = {}
-    for f in filas_caras:
-        caras_actual.setdefault(str(f["pieza"]), {})[f["cara"]] = f["estado"]
-
+    odontograma_actual, caras_actual = leer(paciente_id)
     ortodoncia_actual = (
         sel("ortodoncia_aparatos", "*")
         .eq("paciente_id", paciente_id).execute().data or []

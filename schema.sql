@@ -213,6 +213,16 @@ create table if not exists odontograma_caras (
     actualizado_en timestamptz not null default now(),
     unique (paciente_id, pieza, cara)
 );
+-- Implante (pieza completa) y endodoncia (aparte del estado, como el perno).
+alter table odontograma drop constraint if exists odontograma_estado_check;
+alter table odontograma add constraint odontograma_estado_check
+    check (estado in ('sano', 'caries', 'ausente', 'obturado', 'corona_buena',
+                      'corona_mala', 'remanente_radicular', 'implante'));
+alter table odontograma add column if not exists endodoncia text not null default '';
+alter table odontograma drop constraint if exists odontograma_endodoncia_check;
+alter table odontograma add constraint odontograma_endodoncia_check
+    check (endodoncia in ('', 'pendiente', 'hecha'));
+
 create index if not exists idx_odont_caras_paciente on odontograma_caras (paciente_id);
 
 -- Aparatos de ortodoncia (norma NTS 188-MINSA, secciones 6.1.1 y 6.1.2):

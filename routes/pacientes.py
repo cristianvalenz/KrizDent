@@ -15,6 +15,7 @@ from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
                                   ESTADOS_PIEZA, ESTADOS_TRATAMIENTO,
                                   METODOS_PAGO, TIPOS_MORDIDA, TIPOS_ORTODONCIA,
                                   TIPOS_PACIENTE)
+from services.dientes import hallazgos, leer
 from services.documentos import TIPOS_DOCUMENTO, validar_documento
 from services.historial_pdf import generar_historial_pdf
 from services.auth import contiene, ins, sel, upd
@@ -186,24 +187,7 @@ def detalle(paciente_id):
         .execute().data or []
     )
 
-    # El odontograma se envía como diccionario {pieza: {estado, perno}} para
-    # que el JavaScript pinte el diagrama sin tener que recorrer una lista.
-    filas = (
-        sel("odontograma", "pieza, estado, con_perno")
-        .eq("paciente_id", paciente_id).execute().data or []
-    )
-    odontograma = {
-        str(f["pieza"]): {"estado": f["estado"], "perno": f["con_perno"]} for f in filas
-    }
-
-    # Caras marcadas (caries/obturado por mesial, distal, oclusal, etc.)
-    filas_caras = (
-        sel("odontograma_caras", "pieza, cara, estado")
-        .eq("paciente_id", paciente_id).execute().data or []
-    )
-    odontograma_caras: dict = {}
-    for f in filas_caras:
-        odontograma_caras.setdefault(str(f["pieza"]), {})[f["cara"]] = f["estado"]
+    odontograma, odontograma_caras = leer(paciente_id)
 
     ortodoncia = (
         sel("ortodoncia_aparatos", "*")
@@ -261,18 +245,8 @@ def detalle(paciente_id):
     # una a una línea de presupuesto desde el odontograma. Un hallazgo puede
     # estar a nivel de pieza completa (ausente, corona…) o solo en una cara
     # (caries, obturado…) — hay que mirar las dos tablas.
-    plan_tratamiento = [
-        {"pieza": p, "estado": info["estado"]}
-        for p, info in odontograma.items() if info.get("estado") != "sano"
-    ]
-    piezas_con_pieza_completa = {h["pieza"] for h in plan_tratamiento}
-    for p, caras in odontograma_caras.items():
-        if p in piezas_con_pieza_completa:
-            continue   # ya está listada por su estado de pieza completa
-        estado_cara = next((e for e in caras.values() if e != "sano"), None)
-        if estado_cara:
-            plan_tratamiento.append({"pieza": p, "estado": estado_cara})
-    plan_tratamiento.sort(key=lambda x: x["pieza"])
+    precios = catalogo()
+    plan_tratamiento = hallazgos(odontograma, odontograma_caras, [p for g in precios.values() for p in g])
 
     return render_template(
         "pacientes/detalle.html",
@@ -295,7 +269,7 @@ def detalle(paciente_id):
         tratamientos=tratamientos,
         pagos=pagos,
         mensaje_presupuesto=mensaje_presupuesto(paciente, cuenta), cuenta=cuenta, total_presupuestado=cuenta["total"], total_pagado=cuenta["pagado"],
-        catalogo=catalogo(), categorias_precio=CATEGORIAS_PRECIO,
+        catalogo=precios, categorias_precio=CATEGORIAS_PRECIO,
         celular_valido=bool(numero(paciente["telefono"])), saldo_pendiente=cuenta["saldo"], estados_cita=constantes.ESTADOS_CITA,
         estados_tratamiento=ESTADOS_TRATAMIENTO,
         metodos_pago=METODOS_PAGO,
@@ -323,20 +297,7 @@ def historial_pdf(paciente_id):
         .execute().data or []
     )
 
-    filas = (
-        sel("odontograma", "pieza, estado, con_perno")
-        .eq("paciente_id", paciente_id).execute().data or []
-    )
-    odontograma = {
-        str(f["pieza"]): {"estado": f["estado"], "perno": f["con_perno"]} for f in filas
-    }
-    filas_caras = (
-        sel("odontograma_caras", "pieza, cara, estado")
-        .eq("paciente_id", paciente_id).execute().data or []
-    )
-    odontograma_caras: dict = {}
-    for f in filas_caras:
-        odontograma_caras.setdefault(str(f["pieza"]), {})[f["cara"]] = f["estado"]
+    odontograma, odontograma_caras = leer(paciente_id)
 
     # Solo el más reciente: el PDF retrata el estado actual del paciente, no
     # su histórico periodontal completo.

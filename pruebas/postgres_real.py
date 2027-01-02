@@ -139,9 +139,17 @@ class Sistema(unittest.TestCase):
         for ruta, datos in (("", {"pieza": 11, "estado": "ausente"}), ("/perno", {"pieza": 12, "perno": True}),
                             ("/cara", {"pieza": 13, "cara": "mesial", "estado": "caries"}),
                             ("/cara", {"pieza": 13, "cara": "mesial", "estado": "obturado"}),
+                            ("/endodoncia", {"pieza": 13, "endodoncia": "pendiente"}),
+                            ("", {"pieza": 14, "estado": "implante"}),
                             ("/ortodoncia", {"tipo": "fijo", "estado": "bueno", "pieza_desde": 16, "pieza_hasta": 26}),
                             ("/version/inicial", {})):
             self.post(c, f"/odontograma/{pid}{ruta}", esperado=(200,), json=datos)
+        self.post(c, f"/odontograma/{pid}/endodoncia", esperado=(400,), json={"pieza": 13, "endodoncia": "x"})
+        diente = c.get(f"/odontograma/{pid}/pieza/13").get_json()
+        self.assertEqual([h["texto"] for h in diente["hallazgos"]], ["Obturado: mesial", "Endodoncia por hacer"])
+        self.assertEqual(diente["hallazgos"][1]["precio"], 420)
+        self.assertEqual([h["texto"] for h in diente["historia"]],
+                         ["Endodoncia por hacer", "Obturado (mesial)", "Caries (mesial)"])
         self.post(c, f"/pacientes/{pid}/mordida", esperado=(200,), json={"mordida": "clase_i"})
         self.post(c, f"/recetas/nueva/{pid}", data={"contenido": "Ibuprofeno", "odontologo_nombre": "Dra."})
         self.post(c, f"/periodontograma/pacientes/{pid}/nuevo", data={"notas": "n"})
@@ -161,7 +169,7 @@ class Sistema(unittest.TestCase):
         self.post(c, "/equipo/reportes", data={"asunto": "A", "mensaje": "Falla de prueba", "tipo": "problema"})
 
         # Todas las páginas GET abren, con sus PDF.
-        ids = {"paciente_id": pid, "cita_id": cita, "producto_id": prod, "periodontograma_id": peri,
+        ids = {"paciente_id": pid, "pieza": 13, "cita_id": cita, "producto_id": prod, "periodontograma_id": peri,
                "pago_id": pago, "receta_id": raiz("select id from recetas")[0][0], "tipo": "inicial"}
         vistas = 0
         for regla in app.url_map.iter_rules():

@@ -159,6 +159,7 @@ window.KDDientes = (function () {
             degradado("kdd-lados", "x", [[0, "#7A5B33", .34], [.13, "#86683D", .12], [.3, "#86683D", 0], [.68, "#86683D", 0], [.87, "#7A5B33", .17], [1, "#664719", .42]]) +
             degradado("kdd-metal", "x", [[0, "#6F7B84"], [.25, "#DCE3E7"], [.45, "#F7F9FA"], [.7, "#A4AFB7"], [1, "#5D6971"]]) +
             degradado("kdd-encia", "y", [[0, "#E7A9A4", 0], [.35, "#E39B97", .5], [.8, "#D98783", .95], [1, "#CF7774", 1]]) +
+            degradado("kdd-encia-inf", "y", [[0, "#CF7774", 1], [.2, "#D98783", .95], [.65, "#E39B97", .5], [1, "#E7A9A4", 0]]) +
             radial("kdd-lobulo", [[0, "#FFFFFF", .95], [.55, "#FFFFFF", .4], [1, "#FFFFFF", 0]]) +
             radial("kdd-arriba", [[0, "#F3E6C8"], [.5, "#FAF3E2"], [.8, "#F6ECD6"], [1, "#E2CFA6"]]) +
             radial("kdd-hoyo", [[0, "#8A6431", .5], [1, "#8A6431", 0]]) +
@@ -209,11 +210,11 @@ window.KDDientes = (function () {
 
     /**
      * La pieza de frente. d = { estado, caras: {cara: estado}, perno,
-     * endodoncia, implante }. El origen es el centro del cuello.
+     * endodoncia: "hecha" | "pendiente" }. El origen es el centro del cuello.
      */
     function frente(fdi, d = {}) {
         const m = medidas(fdi), id = "kdc" + (++serie), w = m.ancho / 2;
-        const ausente = d.estado === "ausente", resto = d.estado === "remanente_radicular";
+        const ausente = d.estado === "ausente", resto = d.estado === "remanente_radicular", implante = d.estado === "implante";
         const corona = d.estado === "corona_buena" || d.estado === "corona_mala";
         const forma = formaCorona(fdi), caras = d.caras || {};
         const S = `scale(${w} ${m.corona})`, R = `scale(${w} ${m.raiz})`, fijo = 'vector-effect="non-scaling-stroke"';
@@ -226,7 +227,7 @@ window.KDDientes = (function () {
                 `<path d="M${-w * .9} ${-m.raiz * .18}L${w * .9} ${m.corona * .98}M${w * .9} ${-m.raiz * .18}L${-w * .9} ${m.corona * .98}" stroke="${AZUL}" stroke-width="7" stroke-linecap="round"/>`;
         }
 
-        if (d.implante) {
+        if (implante) {
             const l = m.raiz * .86, r0 = Math.min(w * .5, 24), r1 = r0 * .62, vueltas = 9;
             let roscas = "";
             for (let i = 0; i < vueltas; i++) {
@@ -241,7 +242,7 @@ window.KDDientes = (function () {
                     `<path d="${r.forma}" fill="url(#kdd-raiz)"/><path d="${r.forma}" fill="url(#kdd-lados)"/>` +
                     `<g clip-path="url(#${id}r${i})"><path d="${r.conducto}" fill="none" stroke="#8B6531" stroke-opacity=".2" stroke-width="7" ${fijo}/></g>` +
                     `<path d="${r.forma}" fill="none" stroke="${resto ? ROJO : "#8D6B38"}" stroke-width="${resto ? 1.6 : .8}" stroke-opacity=".8" ${fijo}/>` +
-                    (d.endodoncia ? `<path d="${r.conducto}" fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" ${fijo}/><path d="${r.conducto}" fill="none" stroke="${d.endodoncia === "mal" ? ROJO : AZUL}" stroke-width="2.6" stroke-linecap="round" ${fijo}/>` : "") + "</g>";
+                    (d.endodoncia ? `<path d="${r.conducto}" fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" ${fijo}/><path d="${r.conducto}" fill="none" stroke="${d.endodoncia === "pendiente" ? ROJO : AZUL}" stroke-width="2.6" stroke-linecap="round" ${fijo}/>` : "") + "</g>";
             });
             if (d.perno) s += `<path d="M-6 ${-m.raiz * .5}L6 ${-m.raiz * .5}L10 ${m.corona * .35}H-10Z" fill="url(#kdd-metal)" stroke="#3E4A52" stroke-width="2"/>`;
         }
@@ -252,10 +253,10 @@ window.KDDientes = (function () {
         }
 
         s += `<clipPath id="${id}"><path d="${forma}"/></clipPath><g transform="${S}">` +
-            `<path d="${forma}" fill="url(#${corona || d.implante ? "kdd-ceramica" : "kdd-esmalte"})"/>` +
+            `<path d="${forma}" fill="url(#${corona || implante ? "kdd-ceramica" : "kdd-esmalte"})"/>` +
             `<g clip-path="url(#${id})">` +
             (["incisivo", "canino"].includes(tipo(fdi)) && !corona ? '<rect x="-1.1" y="-.2" width="2.2" height="1.25" fill="url(#kdd-borde)"/>' : "") +
-            `<rect x="-1" y="-.2" width="2" height="1.25" fill="url(#kdd-lados)" opacity="${corona || d.implante ? .45 : .85}"/>` +
+            `<rect x="-1" y="-.2" width="2" height="1.25" fill="url(#kdd-lados)" opacity="${corona || implante ? .45 : .85}"/>` +
             lobulos(fdi).map(([x, y, rx, ry, o]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#kdd-lobulo)" opacity="${o}"/>`).join("") +
             surcos(fdi).map(p => `<path d="${p}" fill="none" stroke="#9B7A45" stroke-opacity=".14" stroke-width="4.5" stroke-linecap="round" ${fijo}/>` +
                 `<path d="${p}" fill="none" stroke="#8A6937" stroke-opacity=".38" stroke-width=".9" stroke-linecap="round" ${fijo}/>`).join("") +
@@ -281,14 +282,14 @@ window.KDDientes = (function () {
     function arriba(fdi, d = {}) {
         const m = medidas(fdi), id = "kda" + (++serie), w = m.ancho / 2, h = m.fondo / 2;
         const forma = formaArriba(fdi), S = `scale(${w} ${h})`, fijo = 'vector-effect="non-scaling-stroke"', z = zonas(w, h);
-        const ausente = d.estado === "ausente", resto = d.estado === "remanente_radicular";
+        const ausente = d.estado === "ausente", resto = d.estado === "remanente_radicular", implante = d.estado === "implante";
         const corona = d.estado === "corona_buena" || d.estado === "corona_mala";
         if (ausente) {
             return `<path d="${forma}" transform="${S}" fill="#F2F5F6" fill-opacity=".6" stroke="#9AA7AF" stroke-width="1" stroke-dasharray="4 3" ${fijo}/>` +
                 `<path d="M${-w * .6} ${-h * .6}L${w * .6} ${h * .6}M${w * .6} ${-h * .6}L${-w * .6} ${h * .6}" stroke="${AZUL}" stroke-width="7" stroke-linecap="round"/>`;
         }
         let s = `<clipPath id="${id}"><path d="${forma}" transform="${S}"/></clipPath>` +
-            `<path d="${forma}" transform="${S}" fill="url(#${corona || d.implante ? "kdd-ceramica" : resto ? "kdd-raiz" : "kdd-arriba"})"/><g clip-path="url(#${id})">`;
+            `<path d="${forma}" transform="${S}" fill="url(#${corona || implante ? "kdd-ceramica" : resto ? "kdd-raiz" : "kdd-arriba"})"/><g clip-path="url(#${id})">`;
         if (tipo(fdi) === "molar" || tipo(fdi) === "premolar") {
             const cus = tipo(fdi) === "premolar" ? [[0, -.52, .5, .36], [0, .52, .46, .34]]
                 : [[-.44, -.5, .36, .34], [.42, -.5, .34, .32], [-.46, .5, .38, .34], [.46, .52, .34, .32]];
@@ -309,8 +310,8 @@ window.KDDientes = (function () {
         });
         const borde = corona ? (d.estado === "corona_mala" ? ROJO : AZUL) : resto ? ROJO : "#8D7448";
         return s + `</g><path d="${forma}" transform="${S}" fill="none" stroke="${borde}" stroke-width="${corona || resto ? 2.4 : 1}" ${fijo}/>` +
-            (d.implante ? `<circle r="${Math.min(w, h) * .3}" fill="url(#kdd-metal)" stroke="#56626A" stroke-width="2"/><path d="M-7 0H7M0 -7V7" stroke="#3E4A52" stroke-width="3"/>` : "") +
-            (d.endodoncia && !corona ? `<circle r="6" fill="${d.endodoncia === "mal" ? ROJO : AZUL}"/>` : "");
+            (implante ? `<circle r="${Math.min(w, h) * .3}" fill="url(#kdd-metal)" stroke="#56626A" stroke-width="2"/><path d="M-7 0H7M0 -7V7" stroke="#3E4A52" stroke-width="3"/>` : "") +
+            (d.endodoncia && !corona && !implante && !resto ? `<circle r="6" fill="${d.endodoncia === "pendiente" ? ROJO : AZUL}"/>` : "");
     }
 
     return { medidas, tipo, esSuperior, mesialALaDerecha, definiciones, frente, arriba, zonas, formaArriba };

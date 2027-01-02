@@ -65,7 +65,13 @@ ESTADOS_PIEZA = {
     # Solo queda la raíz — la corona está destruida o perdida. Distinto de
     # "ausente" (no queda nada de la pieza): aquí la raíz sigue en el hueso.
     "remanente_radicular": {"etiqueta": "Remanente radicular", "corto": "Remanente", "color": "#D64545", "texto": "#FFFFFF"},
+    # Tornillo en el hueso, con su corona encima.
+    "implante": {"etiqueta": "Implante", "corto": "Implante", "color": "#5A7BB5", "texto": "#FFFFFF"},
 }
+
+# La endodoncia es aparte del estado: la misma pieza puede tener además una
+# obturación o una corona.
+ENDODONCIA = {"pendiente": "Endodoncia por hacer", "hecha": "Endodoncia hecha"}
 
 # "sano" y "ausente"/"corona" pintan la pieza entera (van a la tabla odontograma).
 # El resto se marca por CARA (va a odontograma_caras): una caries o una obturación

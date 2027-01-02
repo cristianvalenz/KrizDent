@@ -55,7 +55,7 @@ def _poligonos_caras(cx, cy, lado, fdi):
     return caras
 
 
-def _agregar_pieza(grupo, fdi, cx, cy, es_superior, estado_pieza, caras_pieza, con_perno):
+def _agregar_pieza(grupo, fdi, cx, cy, es_superior, estado_pieza, caras_pieza, con_perno, endodoncia=""):
     lado = 2 * RADIO
 
     info_pieza = ESTADOS_PIEZA.get(estado_pieza, ESTADOS_PIEZA["sano"])
@@ -82,9 +82,16 @@ def _agregar_pieza(grupo, fdi, cx, cy, es_superior, estado_pieza, caras_pieza, c
         grupo.add(Line(cx - d, cy + d, cx + d, cy - d, strokeColor=_color("#5A6B76"), strokeWidth=1))
 
     if con_perno:
-        signo = -1 if es_superior else 1
+        signo = 1 if es_superior else -1     # hacia la raíz
         grupo.add(Line(cx, cy + signo * RADIO, cx, cy + signo * (RADIO + 4),
                        strokeColor=_color("#16232E"), strokeWidth=1.4))
+
+    # Endodoncia: el conducto, de la corona hacia la raíz. Rojo si falta hacerla.
+    if endodoncia and estado_pieza not in ("ausente", "implante"):
+        signo = 1 if es_superior else -1
+        for ancho, tono in ((2.6, "#FFFFFF"), (1.3, "#1F6FC4" if endodoncia == "hecha" else "#D23B3B")):
+            grupo.add(Line(cx + RADIO * .5, cy, cx + RADIO * .5, cy + signo * (RADIO + 1.5),
+                           strokeColor=_color(tono), strokeWidth=ancho))
 
     y_numero = cy + (NUM_OFFSET if es_superior else -NUM_OFFSET)
     grupo.add(String(cx, y_numero - 2.2, str(fdi), fontName="Helvetica", fontSize=5.4,
@@ -117,13 +124,15 @@ def dibujar_odontograma(estados: dict, caras: dict, tipo_paciente: str) -> Drawi
         cx = _centro_x(i, por_hemiarco)
         info = estados.get(str(fdi), {})
         _agregar_pieza(grupo, fdi, cx, Y_SUPERIOR, True,
-                       info.get("estado", "sano"), caras.get(str(fdi), {}), info.get("perno", False))
+                       info.get("estado", "sano"), caras.get(str(fdi), {}), info.get("perno", False),
+                       info.get("endodoncia", ""))
 
     for i, fdi in enumerate(fila_inf):
         cx = _centro_x(i, por_hemiarco)
         info = estados.get(str(fdi), {})
         _agregar_pieza(grupo, fdi, cx, Y_INFERIOR, False,
-                       info.get("estado", "sano"), caras.get(str(fdi), {}), info.get("perno", False))
+                       info.get("estado", "sano"), caras.get(str(fdi), {}), info.get("perno", False),
+                       info.get("endodoncia", ""))
 
     drawing.add(grupo)
     return drawing
@@ -132,6 +141,7 @@ def dibujar_odontograma(estados: dict, caras: dict, tipo_paciente: str) -> Drawi
 def leyenda_odontograma():
     """Lista [(color, etiqueta), ...] para pintar debajo del diagrama."""
     orden = ["sano", "caries", "obturado", "obturado_mal", "ausente",
-             "corona_buena", "corona_mala", "remanente_radicular"]
+             "corona_buena", "corona_mala", "remanente_radicular", "implante"]
     fuente = {**ESTADOS_PIEZA, **ESTADOS_CARA}
-    return [(fuente[c]["color"], fuente[c]["etiqueta"]) for c in orden if c in fuente]
+    return [*((fuente[c]["color"], fuente[c]["etiqueta"]) for c in orden),
+            ("#1F6FC4", "Línea: endodoncia hecha"), ("#D23B3B", "Línea: endodoncia por hacer")]
