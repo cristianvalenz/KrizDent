@@ -3,6 +3,7 @@
 from flask import Blueprint, abort, flash, redirect, request, url_for
 
 from services.constantes import ESTADOS_LABORATORIO
+from services.fechas import hoy
 from services.auth import dele, ins, sel, upd
 
 
@@ -20,6 +21,7 @@ def nuevo(paciente_id):
         "paciente_id": paciente_id,
         "descripcion": descripcion,
         "laboratorio": (request.form.get("laboratorio") or "").strip() or None,
+        "fecha_envio": hoy().isoformat(),
         "fecha_estimada": request.form.get("fecha_estimada") or None,
         "notas": (request.form.get("notas") or "").strip() or None,
     }).execute()
@@ -40,8 +42,7 @@ def cambiar_estado(trabajo_id):
 
     datos = {"estado": nuevo_estado}
     if nuevo_estado == "entregado":
-        from datetime import date
-        datos["fecha_recibido"] = date.today().isoformat()
+        datos["fecha_recibido"] = hoy().isoformat()
 
     upd("trabajos_laboratorio", datos).eq("id", trabajo_id).execute()
     return redirect(url_for("pacientes.detalle", paciente_id=fila[0]["paciente_id"]))

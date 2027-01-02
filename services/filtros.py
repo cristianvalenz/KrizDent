@@ -2,6 +2,9 @@
 
 from datetime import date, datetime
 
+from services.fechas import ahora, hoy as hoy_lima
+from services.storage import url_privada
+
 MESES = [
     "ene", "feb", "mar", "abr", "may", "jun",
     "jul", "ago", "set", "oct", "nov", "dic",
@@ -41,6 +44,12 @@ def hora(valor):
     return dt.strftime("%H:%M") if dt else "—"
 
 
+def hora_12(valor):
+    """2026-03-14T16:00 → 4:00 p. m."""
+    dt = _a_datetime(valor)
+    return f"{dt.hour % 12 or 12}:{dt:%M} {'a' if dt.hour < 12 else 'p'}. m." if dt else "—"
+
+
 def fecha_hora(valor):
     """2026-03-14T09:30 → 14 mar 2026 · 09:30"""
     dt = _a_datetime(valor)
@@ -64,7 +73,7 @@ def edad(valor):
     dt = _a_datetime(valor)
     if not dt:
         return "—"
-    hoy = date.today()
+    hoy = hoy_lima()
     años = hoy.year - dt.year - ((hoy.month, hoy.day) < (dt.month, dt.day))
     return f"{años} años"
 
@@ -80,11 +89,11 @@ def iniciales(nombre):
 
 
 def registrar_filtros(app):
-    for f in (fecha, fecha_corta, hora, fecha_hora, input_datetime,
-              input_fecha, edad, iniciales):
+    for f in (fecha, fecha_corta, hora, hora_12, fecha_hora, input_datetime,
+              input_fecha, edad, iniciales, url_privada):
         app.jinja_env.filters[f.__name__] = f
 
     # Disponible en cualquier plantilla como {{ hoy }} y {{ ahora }}
     @app.context_processor
     def variables_globales():
-        return {"hoy": date.today(), "ahora": datetime.now()}
+        return {"hoy": hoy_lima(), "ahora": ahora()}

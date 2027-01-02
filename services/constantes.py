@@ -38,10 +38,16 @@ TIPOS_MOVIMIENTO = {
 
 # --- Citas -----------------------------------------------------------------
 ESTADOS_CITA = {
-    "pendiente":  {"etiqueta": "Pendiente",  "clase": "estado-pendiente"},
-    "completada": {"etiqueta": "Completada", "clase": "estado-completada"},
-    "cancelada":  {"etiqueta": "Cancelada",  "clase": "estado-cancelada"},
+    "pendiente":   {"etiqueta": "Pendiente",   "clase": "estado-pendiente"},
+    "confirmada":  {"etiqueta": "Confirmada",  "clase": "estado-confirmada"},
+    "en_atencion": {"etiqueta": "En atención", "clase": "estado-en_atencion"},
+    "completada":  {"etiqueta": "Completada",  "clase": "estado-completada"},
+    "no_asistio":  {"etiqueta": "No asistió",  "clase": "estado-no_asistio"},
+    "cancelada":   {"etiqueta": "Cancelada",   "clase": "estado-cancelada"},
 }
+# Las que todavía van a ocurrir, y las que ya no ocupan su hora en la agenda.
+CITAS_POR_VENIR = ("pendiente", "confirmada")
+CITAS_LIBERADAS = ("cancelada", "no_asistio")
 
 # --- Odontograma -----------------------------------------------------------
 # El color de cada estado sigue la convención clínica del odontograma:
@@ -59,7 +65,13 @@ ESTADOS_PIEZA = {
     # Solo queda la raíz — la corona está destruida o perdida. Distinto de
     # "ausente" (no queda nada de la pieza): aquí la raíz sigue en el hueso.
     "remanente_radicular": {"etiqueta": "Remanente radicular", "corto": "Remanente", "color": "#D64545", "texto": "#FFFFFF"},
+    # Tornillo en el hueso, con su corona encima.
+    "implante": {"etiqueta": "Implante", "corto": "Implante", "color": "#5A7BB5", "texto": "#FFFFFF"},
 }
+
+# La endodoncia es aparte del estado: la misma pieza puede tener además una
+# obturación o una corona.
+ENDODONCIA = {"pendiente": "Endodoncia por hacer", "hecha": "Endodoncia hecha"}
 
 # "sano" y "ausente"/"corona" pintan la pieza entera (van a la tabla odontograma).
 # El resto se marca por CARA (va a odontograma_caras): una caries o una obturación
@@ -82,8 +94,10 @@ PERNO_COLOR = "#16232E"
 # Tipo de paciente: define qué dentición se dibuja en el odontograma.
 # "nino" = dentición temporal/decidua (20 piezas, FDI 51-85, sin premolares).
 # "adulto" = dentición permanente (32 piezas, FDI 11-48).
+# "mixta" = de 6 a 12 años, más o menos: unos ya cambiaron y otros no.
 TIPOS_PACIENTE = {
     "adulto": "Adulto (dentición permanente — 32 piezas)",
+    "mixta":  "Niño en recambio (dientes de leche y permanentes)",
     "nino":   "Niño (dentición temporal — 20 piezas)",
 }
 
@@ -143,6 +157,38 @@ METODOS_PAGO = {
     "otro":          "Otro",
 }
 
+CATEGORIAS_GASTO = {
+    "insumos":     "Insumos y materiales",
+    "laboratorio": "Laboratorio dental",
+    "servicios":   "Luz, agua, internet",
+    "personal":    "Personal",
+    "alquiler":    "Alquiler",
+    "otros":       "Otros",
+}
+
+# Por qué se le escribe a un paciente (debe coincidir con el check de contactos).
+MOTIVOS_CONTACTO = {
+    "cita":    "Citas por confirmar",
+    "control": "Controles",
+    "saldo":   "Saldos pendientes",
+    "cumple":  "Cumpleaños",
+    "regreso": "No han vuelto",
+}
+
+# Nombre legible de cada tabla en el registro de cambios.
+TABLAS_ACTIVIDAD = {
+    "pacientes": "Paciente", "citas": "Cita", "historial": "Evolución", "fichas_medicas": "Ficha médica", "presiones": "Presión",
+    "historial_imagenes": "Imagen clínica", "odontograma": "Odontograma (pieza)",
+    "odontograma_caras": "Odontograma (cara)", "odontograma_versiones": "Versión del odontograma",
+    "ortodoncia_aparatos": "Aparato de ortodoncia", "periodontogramas": "Periodontograma",
+    "recetas": "Receta", "consentimientos": "Consentimiento",
+    "trabajos_laboratorio": "Trabajo de laboratorio", "tratamientos": "Tratamiento",
+    "precios": "Precio del catálogo",
+    "pagos": "Pago", "gastos": "Gasto", "cajas": "Caja", "controles": "Control",
+    "contactos": "Mensaje de WhatsApp", "productos_almacen": "Producto",
+    "movimientos_almacen": "Movimiento de almacén", "profesionales": "Profesional", "usuarios": "Cuenta",
+}
+
 # --- Consentimiento informado -----------------------------------------------
 # Texto base editable al momento de firmar. Cumple con mencionar el
 # almacenamiento digital de datos, como recomienda el propio README (Ley 29733).
@@ -171,7 +217,9 @@ MODULOS = {
     "panel":         "Panel",
     "pacientes":     "Pacientes",
     "agenda":        "Agenda",
+    "seguimiento":   "Seguimiento",
     "presupuestos":  "Presupuestos",
+    "caja":          "Caja",
     "recetas":       "Recetas",
     "almacen":       "Almacén",
     "reportes":      "Reportes",
@@ -185,12 +233,16 @@ MODULO_DE_BLUEPRINT = {
     "dashboard":       "panel",
     "pacientes":       "pacientes",
     "historial":       "pacientes",
+    "ficha_medica":    "pacientes",
     "odontograma":     "pacientes",
     "periodontograma": "pacientes",
     "consentimientos": "pacientes",
     "laboratorio":     "pacientes",
     "citas":           "agenda",
     "finanzas":        "presupuestos",
+    "precios":         "presupuestos",
+    "caja":            "caja",
+    "seguimiento":     "seguimiento",
     "recetas":         "recetas",
     "almacen":         "almacen",
     "reportes":        "reportes",

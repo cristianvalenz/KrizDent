@@ -70,8 +70,8 @@ on conflict (slug) do nothing;
 
 -- El primer superadministrador NO se puede crear desde la web (haría falta
 -- una cuenta para entrar). Se crea desde la terminal:
---     python crear_usuario.py --superadmin Admin "Nombre" clave
---     python crear_usuario.py --clinica krizdent krizdent "KrizDent" clave
+--     python crear_usuario.py --superadmin Admin "Nombre"
+--     python crear_usuario.py --clinica krizdent krizdent "KrizDent"
 
 -- ---------------------------------------------------------------------
 -- 0. PROFESIONALES (odontólogos que se asignan a citas y tratamientos)
@@ -102,7 +102,7 @@ create table if not exists pacientes (
     alergias      text,                        -- texto libre: "Penicilina, látex"
     activo        boolean not null default true, -- baja lógica: nunca borramos historial clínico
     -- 'nino' = dentición temporal (20 piezas, FDI 51-85); 'adulto' = dentición
-    -- permanente (32 piezas, FDI 11-48). Define qué odontograma se dibuja.
+    -- permanente (32 piezas, FDI 11-48); 'mixta' = en pleno recambio. Define qué odontograma se dibuja.
     tipo_paciente text not null default 'adulto'
                   check (tipo_paciente in ('nino', 'adulto')),
     -- Tipo de mordida aproximado (clasificación de Angle + variantes clínicas comunes).
@@ -112,6 +112,13 @@ create table if not exists pacientes (
                                       'borde_a_borde', 'sobremordida', 'resalte')),
     creado_en     timestamptz not null default now()
 );
+
+alter table pacientes drop constraint if exists pacientes_tipo_paciente_check;
+alter table pacientes add constraint pacientes_tipo_paciente_check
+    check (tipo_paciente in ('nino', 'mixta', 'adulto'));
+-- Dentición mixta: lista de piezas permanentes que ya salieron, p. ej. [16, 11].
+-- Vacío (null) = nadie lo marcó todavía y se estima por la edad.
+alter table pacientes add column if not exists permanentes jsonb;
 
 -- ---------------------------------------------------------------------
 -- 2. CITAS
@@ -124,7 +131,9 @@ create table if not exists citas (
     motivo        text,
     -- Estados permitidos. Si agregas uno nuevo, actualiza también ESTADOS_CITA en services/constantes.py
     estado        text not null default 'pendiente'
-                  check (estado in ('pendiente', 'completada', 'cancelada')),
+                  constraint citas_estado_check
+                  check (estado in ('pendiente', 'confirmada', 'en_atencion',
+                                    'completada', 'no_asistio', 'cancelada')),
     notas         text,
     -- El recordatorio se envía manualmente por WhatsApp (enlace wa.me con el
     -- mensaje ya escrito); esto solo evita reenviarlo dos veces por error.
@@ -136,6 +145,10 @@ create table if not exists citas (
 -- ---------------------------------------------------------------------
 -- 3. HISTORIAL CLÍNICO
 -- ---------------------------------------------------------------------
+-- Cada cita se avisa 2 días antes y 1 día antes; aquí queda cuándo se abrió cada mensaje.
+alter table citas add column if not exists aviso_2d timestamptz;
+alter table citas add column if not exists aviso_1d timestamptz;
+
 create table if not exists historial (
     id            bigserial primary key,
     paciente_id   bigint not null references pacientes(id) on delete restrict,
@@ -156,6 +169,9 @@ create table if not exists historial_imagenes (
     nombre_orig   text,
     subido_en     timestamptz not null default now()
 );
+
+-- El diente que muestra la foto o radiografía; vacío si es de toda la boca.
+alter table historial_imagenes add column if not exists pieza smallint;
 
 -- Recetas médicas: el "Rp." se guarda como texto libre y se genera un PDF
 -- con membrete al vuelo (services/receta_pdf.py), no se guarda el PDF en sí.
@@ -211,6 +227,16 @@ create table if not exists odontograma_caras (
     actualizado_en timestamptz not null default now(),
     unique (paciente_id, pieza, cara)
 );
+-- Implante (pieza completa) y endodoncia (aparte del estado, como el perno).
+alter table odontograma drop constraint if exists odontograma_estado_check;
+alter table odontograma add constraint odontograma_estado_check
+    check (estado in ('sano', 'caries', 'ausente', 'obturado', 'corona_buena',
+                      'corona_mala', 'remanente_radicular', 'implante'));
+alter table odontograma add column if not exists endodoncia text not null default '';
+alter table odontograma drop constraint if exists odontograma_endodoncia_check;
+alter table odontograma add constraint odontograma_endodoncia_check
+    check (endodoncia in ('', 'pendiente', 'hecha'));
+
 create index if not exists idx_odont_caras_paciente on odontograma_caras (paciente_id);
 
 -- Aparatos de ortodoncia (norma NTS 188-MINSA, secciones 6.1.1 y 6.1.2):
@@ -295,6 +321,30 @@ create table if not exists tratamientos (
     creado_en    timestamptz not null default now()
 );
 create index if not exists idx_tratamientos_paciente on tratamientos (paciente_id);
+
+-- El precio antes de la rebaja. «costo» es siempre lo que paga el paciente, así
+-- que la rebaja es precio_lista - costo. Vacío en lo registrado antes.
+alter table tratamientos add column if not exists precio_lista numeric(10,2);
+alter table tratamientos drop constraint if exists tratamientos_rebaja_check;
+alter table tratamientos add constraint tratamientos_rebaja_check
+    check (precio_lista is null or (precio_lista >= costo and precio_lista < 'NaN'));
+
+-- Catálogo de precios sugeridos. Se copia al presupuesto: cambiarlo no altera
+-- los presupuestos ya hechos. «sugerido» marca los de ejemplo, sin revisar.
+create table if not exists precios (
+    id         bigserial primary key,
+    nombre     text not null,
+    categoria  text not null default 'otros',
+    precio     numeric(10,2) not null check (precio >= 0 and precio < 'NaN'),
+    referencia text,
+    sugerido   boolean not null default false,
+    activo     boolean not null default true,
+    creado_en  timestamptz not null default now()
+);
+-- Cuándo se cambió el precio por última vez. Ocultarlo o mostrarlo no cuenta.
+alter table precios add column if not exists actualizado_en timestamptz;
+update precios set actualizado_en = creado_en where actualizado_en is null;
+alter table precios alter column actualizado_en set default now(), alter column actualizado_en set not null;
 
 create table if not exists pagos (
     id             bigserial primary key,
@@ -400,8 +450,179 @@ create index if not exists idx_reportes_clinica on reportes_plataforma (clinica_
 create index if not exists idx_reportes_estado  on reportes_plataforma (estado, creado_en desc);
 
 -- ---------------------------------------------------------------------
+-- 4h. CAJA DEL DÍA, GASTOS Y RECIBOS
+-- ---------------------------------------------------------------------
+-- Los módulos nuevos se agregan una sola vez a las clínicas que ya existen; si
+-- después se los quitas a una, volver a ejecutar este archivo no los repone.
+do $$
+begin
+    if to_regclass('cajas') is null then
+        update clinicas set modulos = modulos || '["caja"]'::jsonb
+         where modulos ? 'presupuestos' and not modulos ? 'caja';
+    end if;
+    if to_regclass('controles') is null then
+        update clinicas set modulos = modulos || '["seguimiento"]'::jsonb
+         where modulos ? 'pacientes' and not modulos ? 'seguimiento';
+    end if;
+end $$;
+
+-- Una caja por día. Mientras está cerrada no entran ni salen pagos de ese día.
+create table if not exists cajas (
+    id            bigserial primary key,
+    fecha         date not null,
+    monto_inicial numeric(10,2) not null default 0 check (monto_inicial >= 0),
+    cerrada       boolean not null default false,
+    esperado      numeric(10,2),                -- efectivo que debía haber al cerrar
+    contado       numeric(10,2),                -- efectivo que se contó de verdad
+    notas         text,
+    creado_en     timestamptz not null default now()
+);
+
+create table if not exists gastos (
+    id        bigserial primary key,
+    fecha     date not null default current_date,
+    concepto  text not null,
+    categoria text not null default 'otros'
+              check (categoria in ('insumos', 'laboratorio', 'servicios', 'personal', 'alquiler', 'otros')),
+    monto     numeric(10,2) not null check (monto > 0 and monto < 'NaN'),
+    metodo    text not null default 'efectivo'
+              check (metodo in ('efectivo', 'yape_plin', 'tarjeta', 'transferencia', 'otro')),
+    anulado   boolean not null default false,
+    motivo_anulacion text,
+    creado_en timestamptz not null default now()
+);
+create index if not exists idx_gastos_fecha on gastos (fecha);
+
+-- Un pago no se borra: se anula con su motivo y conserva su número de recibo.
+alter table pagos add column if not exists numero int;
+alter table pagos add column if not exists anulado boolean not null default false;
+alter table pagos add column if not exists motivo_anulacion text;
+create index if not exists idx_pagos_fecha on pagos (fecha);
+
+-- ---------------------------------------------------------------------
+-- 4i. SEGUIMIENTO
+-- ---------------------------------------------------------------------
+alter table pacientes add column if not exists no_contactar boolean not null default false;
+
+create table if not exists controles (
+    id          bigserial primary key,
+    paciente_id bigint not null references pacientes(id) on delete cascade,
+    fecha       date not null,
+    motivo      text not null,
+    hecho       boolean not null default false,
+    creado_en   timestamptz not null default now()
+);
+create index if not exists idx_controles_fecha on controles (fecha) where not hecho;
+
+-- A quién se le escribió y por qué, para no repetir el mensaje.
+create table if not exists contactos (
+    id          bigserial primary key,
+    paciente_id bigint not null references pacientes(id) on delete cascade,
+    motivo      text not null check (motivo in ('cita', 'control', 'saldo', 'cumple', 'regreso')),
+    creado_en   timestamptz not null default now()
+);
+create index if not exists idx_contactos_paciente on contactos (paciente_id, creado_en desc);
+
+-- ---------------------------------------------------------------------
+-- 4k. FICHA MÉDICA
+-- ---------------------------------------------------------------------
+-- Una por paciente. Qué se pregunta está en services/ficha_medica.py; lo que
+-- decía antes de cada cambio queda en la bitácora. Las alergias siguen en pacientes.
+create table if not exists fichas_medicas (
+    id             bigserial primary key,
+    paciente_id    bigint not null unique references pacientes(id) on delete cascade,
+    datos          jsonb not null default '{}',
+    actualizado_en timestamptz not null default now()
+);
+create table if not exists presiones (
+    id          bigserial primary key,
+    paciente_id bigint not null references pacientes(id) on delete cascade,
+    sistolica   int not null check (sistolica between 50 and 280),
+    diastolica  int not null check (diastolica between 30 and 180),
+    pulso       int check (pulso between 30 and 250),
+    creado_en   timestamptz not null default now()
+);
+create index if not exists idx_presiones_paciente on presiones (paciente_id, id desc);
+
+-- ---------------------------------------------------------------------
+-- 4j. REGISTRO DE CAMBIOS
+-- ---------------------------------------------------------------------
+-- Lo escribe la propia base con un disparador: ninguna pantalla puede olvidarse
+-- de anotar, y el usuario del sistema no tiene permiso para modificarlo.
+-- Sin llave foránea a clinicas, para que borrar una clínica no lo impida.
+create table if not exists bitacora (
+    id             bigserial primary key,
+    clinica_id     bigint not null,
+    usuario_id     bigint,
+    usuario_nombre text,
+    accion         text not null check (accion in ('creó', 'cambió', 'eliminó', 'ingresó')),
+    tabla          text not null,
+    fila_id        bigint,
+    paciente_id    bigint,
+    antes          jsonb,
+    despues        jsonb,
+    creado_en      timestamptz not null default now()
+);
+create index if not exists idx_bitacora_fecha on bitacora (clinica_id, creado_en desc);
+
+create or replace function anotar_cambio() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+    viejo jsonb := '{}';
+    nuevo jsonb := '{}';
+    fila  jsonb;
+    que   text  := case tg_op when 'INSERT' then 'creó' when 'UPDATE' then 'cambió' else 'eliminó' end;
+    quien bigint := nullif(current_setting('app.usuario_id', true), '')::bigint;
+begin
+    if tg_op <> 'INSERT' then viejo := to_jsonb(old); end if;
+    if tg_op <> 'DELETE' then nuevo := to_jsonb(new); end if;
+    fila := case when tg_op = 'DELETE' then viejo else nuevo end;
+    if fila->>'clinica_id' is null then return null; end if;
+
+    if tg_op = 'UPDATE' then          -- solo lo que de verdad cambió
+        select coalesce(jsonb_object_agg(n.key, n.value), '{}'),
+               coalesce(jsonb_object_agg(n.key, viejo->n.key), '{}')
+          into nuevo, viejo
+          from jsonb_each(nuevo) n where n.value is distinct from viejo->n.key;
+        if nuevo = '{}' then return null; end if;
+    end if;
+
+    if tg_table_name = 'usuarios' then
+        if tg_op = 'UPDATE' and nuevo - 'ultimo_acceso' = '{}' then
+            que := 'ingresó'; quien := (fila->>'id')::bigint; viejo := '{}'; nuevo := '{}';
+        end if;
+        -- Nunca se guarda la contraseña, ni siquiera cifrada.
+        if nuevo ? 'password_hash' then nuevo := nuevo || '{"password_hash": "nueva"}'; end if;
+        viejo := viejo - 'password_hash';
+    end if;
+
+    insert into bitacora (clinica_id, usuario_id, usuario_nombre, accion, tabla, fila_id, paciente_id, antes, despues)
+    values ((fila->>'clinica_id')::bigint, quien, (select nombre from usuarios where id = quien), que,
+            tg_table_name, (fila->>'id')::bigint,
+            case when tg_table_name = 'pacientes' then (fila->>'id')::bigint
+                 else (fila->>'paciente_id')::bigint end,
+            nullif(viejo, '{}'), nullif(nuevo, '{}'));
+    return null;
+end $$;
+
+-- Número de recibo correlativo por clínica. El candado evita que dos pagos
+-- registrados a la vez reciban el mismo.
+create or replace function numerar_pago() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+    perform pg_advisory_xact_lock(7401, new.clinica_id::int);
+    select coalesce(max(numero), 0) + 1 into new.numero from pagos where clinica_id = new.clinica_id;
+    return new;
+end $$;
+
+-- ---------------------------------------------------------------------
 -- 5. ÍNDICES
 -- ---------------------------------------------------------------------
+-- Una base creada antes solo aceptaba tres estados: se amplía la regla.
+alter table citas drop constraint if exists citas_estado_check;
+alter table citas add constraint citas_estado_check
+    check (estado in ('pendiente', 'confirmada', 'en_atencion', 'completada', 'no_asistio', 'cancelada'));
+
 create index if not exists idx_citas_fecha        on citas (fecha_hora);
 create index if not exists idx_citas_paciente     on citas (paciente_id);
 create index if not exists idx_historial_paciente on historial (paciente_id, fecha desc);
@@ -420,9 +641,9 @@ declare
     t      text;
     kriz   bigint;
     tablas text[] := array[
-        'citas','consentimientos','historial','historial_imagenes',
+        'cajas','citas','consentimientos','contactos','controles','fichas_medicas','gastos','historial','historial_imagenes',
         'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
-        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','productos_almacen',
+        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','precios','presiones','productos_almacen',
         'profesionales','recetas','trabajos_laboratorio','tratamientos'
     ];
 begin
@@ -447,56 +668,87 @@ begin
     end loop;
 end $$;
 
+create unique index if not exists idx_cajas_dia on cajas (clinica_id, fecha);
+
+-- Los pagos anteriores reciben su número en el orden en que se registraron.
+update pagos p set numero = n.orden
+  from (select id, row_number() over (partition by clinica_id order by id) as orden from pagos) n
+ where n.id = p.id and not exists (select 1 from pagos where numero is not null);
+create unique index if not exists idx_pagos_numero on pagos (clinica_id, numero);
+drop trigger if exists numerar on pagos;
+create trigger numerar before insert on pagos for each row execute function numerar_pago();
+
+do $$
+declare
+    t text;
+begin
+    foreach t in array array[
+        'cajas','citas','consentimientos','contactos','controles','fichas_medicas','gastos','historial','historial_imagenes',
+        'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
+        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','precios','presiones','productos_almacen',
+        'profesionales','recetas','trabajos_laboratorio','tratamientos','usuarios'
+    ] loop
+        execute format('drop trigger if exists anotar on %I', t);
+        execute format('create trigger anotar after insert or update or delete on %I '
+                       'for each row execute function anotar_cambio()', t);
+    end loop;
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 6. SEGURIDAD (RLS)
 -- ---------------------------------------------------------------------
--- El backend Flask se conecta con una sola clave de servicio, así que RLS
--- está apagado y el aislamiento entre clínicas lo hace la aplicación: los
--- ayudantes sel/ins/upd/dele de services/auth.py agregan el filtro
--- clinica_id en cada consulta, y el guardia before_request comprueba
--- sesión, plan y mensualidad antes de cada petición.
+-- Segunda barrera: aunque una consulta de la aplicación olvide su filtro, la
+-- base solo entrega las filas de la clínica declarada en esa transacción.
+-- services/postgres.py declara dos valores antes de cada consulta:
+--     app.clinica_id  = la clínica de la sesión
+--     app.plataforma  = 'si' solo para clínicas, usuarios y reportes
+-- Sin esos valores no se ve ni se cambia nada.
 --
--- CONSECUENCIA IMPORTANTE: cualquier consulta que use sb.table() directamente
--- desde un módulo operativo se salta ese filtro y podría devolver pacientes
--- de otra clínica. Solo routes/auth.py y routes/admin.py deben usar sb.table()
--- directo, porque trabajan con 'clinicas' y 'usuarios' (que no llevan filtro).
---
--- Defensa en profundidad (recomendado antes de alquilar a terceros): mover la
--- autenticación a Supabase Auth y activar RLS con el clinica_id en el JWT,
--- para que el aislamiento lo garantice también la base de datos:
---   alter table pacientes enable row level security;
---   create policy "de_mi_clinica" on pacientes for all to authenticated
---     using (clinica_id = (auth.jwt() -> 'app_metadata' ->> 'clinica_id')::bigint);
--- ...y repite para cada tabla operativa.
+-- Solo funciona si la aplicación entra con un usuario común (krizdent_app, que
+-- crea preparar_base.py). «postgres» y la llave service_role de Supabase se
+-- saltan estas políticas; con Supabase, el aislamiento entre clínicas lo sigue
+-- haciendo la aplicación, pero la llave pública (anon) queda sin acceso.
+do $$
+declare
+    t text;
+begin
+    foreach t in array array[
+        'cajas','citas','consentimientos','contactos','controles','fichas_medicas','gastos','historial','historial_imagenes',
+        'movimientos_almacen','odontograma','odontograma_caras','odontograma_versiones',
+        'ortodoncia_aparatos','pacientes','pagos','periodontogramas','precios','presiones','productos_almacen',
+        'profesionales','recetas','trabajos_laboratorio','tratamientos'
+    ] loop
+        execute format('alter table %I enable row level security', t);
+        execute format('drop policy if exists de_mi_clinica on %I', t);
+        execute format(
+            'create policy de_mi_clinica on %I for all '
+            'using (clinica_id = nullif(current_setting(''app.clinica_id'', true), '''')::bigint) '
+            'with check (clinica_id = nullif(current_setting(''app.clinica_id'', true), '''')::bigint)', t);
+    end loop;
+
+    foreach t in array array['clinicas','usuarios','reportes_plataforma'] loop
+        execute format('alter table %I enable row level security', t);
+        execute format('drop policy if exists de_la_plataforma on %I', t);
+        execute format(
+            'create policy de_la_plataforma on %I for all '
+            'using (current_setting(''app.plataforma'', true) = ''si'') '
+            'with check (current_setting(''app.plataforma'', true) = ''si'')', t);
+    end loop;
+end $$;
+
+-- El registro de cambios solo se puede leer, y solo el de la propia clínica.
+alter table bitacora enable row level security;
+drop policy if exists leer_de_mi_clinica on bitacora;
+create policy leer_de_mi_clinica on bitacora for select
+    using (clinica_id = nullif(current_setting('app.clinica_id', true), '')::bigint);
 
 -- ---------------------------------------------------------------------
--- 7. STORAGE
+-- 7. ARCHIVOS
 -- ---------------------------------------------------------------------
--- Crea el bucket desde el panel: Storage → New bucket
---   Nombre: historial
---   Public bucket: activado (el prototipo usa URLs públicas)
---
--- Para un consultorio real, deja el bucket PRIVADO y cambia
--- services/storage.py para usar URLs firmadas (create_signed_url),
--- porque una radiografía es un dato de salud.
---
--- Storage tiene RLS propio (además del de las tablas). Como el backend usa
--- la llave 'anon' (sin login todavía), hace falta una política explícita
--- o toda subida de imagen/firma falla con "row violates row-level security
--- policy". Ejecuta esto también:
---   create policy "anon_lee_historial" on storage.objects
---       for select to anon using (bucket_id = 'historial');
---   create policy "anon_sube_historial" on storage.objects
---       for insert to anon with check (bucket_id = 'historial');
---   create policy "anon_borra_historial" on storage.objects
---       for delete to anon using (bucket_id = 'historial');
+-- Con PostgreSQL, las radiografías van a una carpeta del servidor.
+-- Con Supabase: Storage → New bucket, nombre «historial», Public bucket
+-- DESACTIVADO. No hace falta ninguna política: la aplicación entra con la
+-- llave service_role y entrega cada archivo solo a quien inició sesión. Si
+-- antes creaste las políticas anon_*_historial, bórralas.
 
--- ---------------------------------------------------------------------
--- 8. DATOS DE EJEMPLO (opcional — bórralo antes de usarlo de verdad)
--- ---------------------------------------------------------------------
-insert into pacientes (nombre, documento, fecha_nac, telefono, email, direccion, alergias)
-values
-  ('María Fernanda Quispe Rojas', '45872103', '1991-04-17', '987654321', 'mf.quispe@example.com', 'Av. Arequipa 1520, Lince', 'Penicilina'),
-  ('Jorge Luis Ramírez Salas',    '09871234', '1978-11-02', '956231447', 'jl.ramirez@example.com', 'Jr. Puno 340, Cercado',   'Ninguna conocida'),
-  ('Camila Andrade Bustos',       '71234598', '2005-08-25', '921004583', 'camila.ab@example.com',  'Calle Los Pinos 88, SJM', 'Látex')
-on conflict do nothing;
+-- Los pacientes de ejemplo ya no van aquí:  python preparar_base.py --demo

@@ -13,10 +13,11 @@ clinica_id y además se verifica antes de tocar cada fila.
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from services.auth import (clinica_actual, clinica_id, hashear,
+from services.auth import (buscar_cuentas, clinica_actual, clinica_id, hashear,
                            requiere_titular, usuario_actual)
 from services.constantes import ESTADOS_REPORTE, MODULOS, TIPOS_REPORTE
-from services.supabase_client import sb
+from services.seguridad import LARGO_MINIMO_CLAVE, problema_de_clave
+from services.base import sb
 
 bp = Blueprint("equipo", __name__, url_prefix="/equipo")
 
@@ -55,6 +56,7 @@ def lista():
         modulos=MODULOS,
         modulos_plan=_modulos_del_plan(),
         yo=usuario_actual(),
+        largo_clave=LARGO_MINIMO_CLAVE,
     )
 
 
@@ -66,10 +68,8 @@ def guardar(usuario_id):
     email = (request.form.get("email") or "").strip().lower() or None
 
     if email:
-        ocupado = (
-            sb.table("usuarios").select("id").ilike("email", email)
-            .neq("id", usuario_id).limit(1).execute().data
-        )
+        ocupado = any(c["id"] != usuario_id
+                      for c in buscar_cuentas("email", email, "id, email"))
         if ocupado:
             flash(f"Otra cuenta ya usa el correo {email}.", "danger")
             return redirect(url_for("equipo.lista"))
@@ -100,13 +100,14 @@ def clave(usuario_id):
     usuario = _mio(usuario_id)
     nueva = (request.form.get("clave") or "").strip()
 
-    if len(nueva) < 5:
-        flash("La contraseña debe tener al menos 5 caracteres.", "danger")
+    problema = problema_de_clave(nueva, usuario["usuario"])
+    if problema:
+        flash(problema, "danger")
     else:
         sb.table("usuarios").update(
             {"password_hash": hashear(nueva)}
         ).eq("id", usuario_id).execute()
-        flash(f"Contraseña de «{usuario['usuario']}» cambiada a: {nueva}", "success")
+        flash(f"Contraseña de «{usuario['usuario']}» cambiada. Entrégasela en persona.", "success")
 
     return redirect(url_for("equipo.lista"))
 

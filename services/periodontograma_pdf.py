@@ -15,10 +15,7 @@ uno necesita ver.
 from reportlab.graphics.shapes import Circle, Drawing, Group, Line, PolyLine, String
 from reportlab.lib import colors
 
-FILA_SUPERIOR_ADULTO = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28]
-FILA_INFERIOR_ADULTO = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]
-FILA_SUPERIOR_NINO = [55, 54, 53, 52, 51, 61, 62, 63, 64, 65]
-FILA_INFERIOR_NINO = [85, 84, 83, 82, 81, 71, 72, 73, 74, 75]
+from services.periodonto import resumen
 
 CARAS = ("vestibular", "palatina")
 SITIOS = (0, 1, 2)
@@ -33,12 +30,6 @@ PASO = 28          # ancho por pieza
 MARGEN = 16
 ESCALA = 1.7       # puntos PDF por milímetro de sondaje
 SEPARACION = 10    # hueco en la línea media
-
-
-def _filas(tipo_paciente: str):
-    if tipo_paciente == "nino":
-        return FILA_SUPERIOR_NINO, FILA_INFERIOR_NINO
-    return FILA_SUPERIOR_ADULTO, FILA_INFERIOR_ADULTO
 
 
 def _cara(datos: dict, fdi: int, cara: str) -> dict:
@@ -65,7 +56,7 @@ def _centro_x(i: int, por_hemiarco: int) -> float:
     return MARGEN + PASO / 2 + i * PASO + (SEPARACION if i >= por_hemiarco else 0)
 
 
-def _dibujar_arcada(grupo, piezas, datos, por_hemiarco, y_cej, hacia_arriba):
+def _dibujar_arcada(grupo, piezas, datos, por_hemiarco, y_cej, hacia_arriba, sin_salir):
     """
     Una arcada: línea amelocementaria, la curva de fondo de bolsa de cada cara
     y un punto por sitio. hacia_arriba dice de qué lado de la línea crece la
@@ -79,7 +70,13 @@ def _dibujar_arcada(grupo, piezas, datos, por_hemiarco, y_cej, hacia_arriba):
 
     for cara, direccion in ((("vestibular"), signo), (("palatina"), -signo)):
         puntos = []
-        for i, fdi in enumerate(piezas):
+        for i, fdi in enumerate([*piezas, None]):
+            # La línea se corta donde falta un diente: ahí no hay nada medido.
+            if fdi is None or fdi in sin_salir or ((datos or {}).get(str(fdi)) or {}).get("ausencia"):
+                if puntos:
+                    grupo.add(PolyLine(puntos, strokeColor=ROJO, strokeWidth=0.7))
+                puntos = []
+                continue
             datos_cara = _cara(datos, fdi, cara)
             cx = _centro_x(i, por_hemiarco)
             for s in SITIOS:
@@ -89,18 +86,16 @@ def _dibujar_arcada(grupo, piezas, datos, por_hemiarco, y_cej, hacia_arriba):
                 puntos.extend([x, y])
                 grupo.add(Circle(x, y, 1.5, fillColor=_color_sitio(datos_cara, s),
                                  strokeColor=None))
-        if puntos:
-            grupo.add(PolyLine(puntos, strokeColor=ROJO, strokeWidth=0.7))
 
     return ancho
 
 
-def dibujar_periodontograma(datos: dict, tipo_paciente: str) -> Drawing:
+def dibujar_periodontograma(datos: dict, filas: dict) -> Drawing:
     """
     datos: el JSONB de "periodontogramas".datos, con la forma
            {"18": {"vestibular": {"sondaje":[3,4,3], "sangrado":[...], ...}, ...}}
     """
-    fila_sup, fila_inf = _filas(tipo_paciente)
+    fila_sup, fila_inf = filas["superior"], filas["inferior"]
     por_hemiarco = len(fila_sup) // 2
 
     ancho = _centro_x(len(fila_sup) - 1, por_hemiarco) + PASO / 2 + MARGEN
@@ -113,8 +108,8 @@ def dibujar_periodontograma(datos: dict, tipo_paciente: str) -> Drawing:
     dibujo = Drawing(ancho, alto)
     grupo = Group()
 
-    _dibujar_arcada(grupo, fila_sup, datos, por_hemiarco, y_cej_sup, hacia_arriba=True)
-    _dibujar_arcada(grupo, fila_inf, datos, por_hemiarco, y_cej_inf, hacia_arriba=False)
+    _dibujar_arcada(grupo, fila_sup, datos, por_hemiarco, y_cej_sup, True, filas["sin_salir"])
+    _dibujar_arcada(grupo, fila_inf, datos, por_hemiarco, y_cej_inf, False, filas["sin_salir"])
 
     # Números FDI en la franja del medio, igual que en la ficha web
     for piezas, dy in ((fila_sup, 4), (fila_inf, -6)):
@@ -141,16 +136,18 @@ def leyenda_periodontograma():
     ]
 
 
-def indices_periodontograma(registro: dict) -> list:
+def indices_periodontograma(registro: dict, filas: dict) -> list:
     """Los índices calculados, como pares (etiqueta, valor) para una tabla."""
     def num(campo, sufijo=""):
         valor = registro.get(campo)
         return f"{valor}{sufijo}" if valor is not None else "—"
 
+    r = resumen(registro.get("datos") or {}, filas)
     return [
         ("Índice de placa", num("indice_placa", "%")),
         ("Sangrado al sondaje", num("indice_sangrado", "%")),
         ("Profundidad media", num("media_sondaje", " mm")),
         ("Nivel de inserción medio", num("media_nic", " mm")),
         ("Sitios con supuración", num("sitios_supuracion")),
+        ("Bolsas de 4 mm o más", str(r["bolsas_medias"] + r["bolsas_profundas"])),
     ]

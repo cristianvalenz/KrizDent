@@ -1,11 +1,11 @@
 """Reportes: ingresos por mes, tratamientos más frecuentes, pacientes nuevos."""
 
 from collections import Counter, defaultdict
-from datetime import date
 
 from flask import Blueprint, render_template
 
 from services.auth import sel
+from services.fechas import hoy as hoy_lima
 
 
 bp = Blueprint("reportes", __name__, url_prefix="/reportes")
@@ -15,7 +15,7 @@ MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "
 
 @bp.route("/")
 def index():
-    hoy = date.today()
+    hoy = hoy_lima()
     # Últimos 6 meses, en orden cronológico (el actual al final).
     claves_mes = []
     y, m = hoy.year, hoy.month
@@ -31,7 +31,7 @@ def index():
         return f"{MESES[int(m) - 1]} {y[2:]}"
 
     # --- Ingresos por mes (suma de pagos) -----------------------------------
-    pagos = sel("pagos", "monto, fecha").execute().data or []
+    pagos = sel("pagos", "monto, fecha").eq("anulado", False).execute().data or []
     ingresos_por_mes = defaultdict(float)
     for p in pagos:
         clave = (p["fecha"] or "")[:7]

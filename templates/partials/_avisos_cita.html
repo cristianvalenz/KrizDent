@@ -1,0 +1,3 @@
+{# Versión corta de los avisos médicos para la agenda, la lista y el panel. Recibe m. #}
+{% if m.avisos %}<ul class="kd-avisos-cita">{% for a in m.avisos %}<li class="{{ a.nivel }}">{{ a.titulo }}</li>{% endfor %}</ul>
+{% elif m.estado == 'falta' %}<p class="kd-avisos-cita falta">Falta llenar su ficha médica</p>{% endif %}

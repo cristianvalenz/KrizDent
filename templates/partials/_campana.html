@@ -1,0 +1,82 @@
+{# Lista que abre la campana. Recibe avisos (services.avisos). #}
+<div class="offcanvas offcanvas-end kd-campana-lista" tabindex="-1" id="kd-campana" aria-labelledby="kd-campana-t">
+  <div class="offcanvas-header">
+    <div><h2 class="offcanvas-title fs-5" id="kd-campana-t">Próximas citas</h2>
+      <p class="kd-pista mb-0">Se avisa 2 días antes y otra vez 1 día antes. Pulsa el botón y envía el mensaje en WhatsApp.</p></div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body">
+    {% for titulo, filas in avisos.dias %}
+      <h3>{{ titulo }}</h3>
+      {% for c in filas %}
+        <div class="kd-aviso-cita {{ 'hecho' if c.avisado }}" data-aviso="{{ url_for('citas.marcar_recordatorio', cita_id=c.id) }}">
+          <div class="hora dato">{{ c.fecha_hora | hora_12 }}</div>
+          <div class="quien">
+            {% if 'pacientes' in modulos_visibles %}<a href="{{ url_for('pacientes.detalle', paciente_id=c.pacientes.id) }}">{{ c.pacientes.nombre }}</a>{% else %}<strong>{{ c.pacientes.nombre }}</strong>{% endif %}
+            <small class="dato">{{ c.pacientes.telefono or 'Sin celular' }}{{ ', ya confirmó' if c.estado == 'confirmada' }}</small>
+            <small class="marca">{{ ('Mensaje abierto el ' ~ (c.avisado | fecha_hora)) if c.avisado }}</small>
+          </div>
+          {% if not c.puede_recibir %}<small class="text-muted">Pidió no recibir mensajes</small>
+          {% else %}
+            <div class="acciones">
+              {% if c.enlace %}
+                <a class="btn btn-sm {{ 'btn-outline-secondary' if c.avisado else 'btn-primary' }}" target="_blank" rel="noopener" href="{{ c.enlace }}" data-avisar>{{ 'Avisar otra vez' if c.avisado else 'Avisar por WhatsApp' }}</a>
+              {% else %}
+                <form class="d-flex gap-2" data-sin-celular action="{{ url_for('citas.avisar', cita_id=c.id) }}">
+                  <input class="form-control form-control-sm" name="telefono" type="tel" inputmode="tel" maxlength="20" required placeholder="987 654 321" aria-label="Celular de {{ c.pacientes.nombre }}">
+                  <button class="btn btn-primary btn-sm text-nowrap" type="submit">Guardar y avisar</button>
+                </form>
+              {% endif %}
+              {% if c.estado == 'pendiente' %}
+                <form method="post" action="{{ url_for('citas.cambiar_estado', cita_id=c.id) }}"><button class="btn btn-outline-secondary btn-sm" name="estado" value="confirmada">Ya confirmó</button></form>
+              {% endif %}
+            </div>
+            <p class="kd-debe small mb-0" role="alert"></p>
+          {% endif %}
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="kd-vacio"><strong>No hay citas próximas</strong>Aquí saldrán las de hoy, mañana y pasado mañana.</div>
+    {% endfor %}
+  </div>
+</div>
+<script>
+// La campana: al abrir WhatsApp queda anotado a quién ya se le escribió.
+(function () {
+    var lista = document.getElementById("kd-campana"), numero = document.getElementById("kd-campana-n");
+    function hecho(fila) {
+        if (!fila.classList.contains("hecho")) {
+            var n = Math.max(0, parseInt(numero.textContent, 10) - 1);
+            numero.textContent = n; numero.hidden = !n;
+        }
+        fila.classList.add("hecho");
+        fila.querySelector(".marca").textContent = "Mensaje abierto ahora";
+    }
+    lista.addEventListener("click", function (e) {
+        var a = e.target.closest("[data-avisar]");
+        if (!a) return;
+        var fila = a.closest("[data-aviso]");
+        fetch(fila.dataset.aviso, { method: "POST" }).then(function (r) {
+            if (!r.ok) throw 0;
+            hecho(fila);
+            a.className = "btn btn-sm btn-outline-secondary"; a.textContent = "Avisar otra vez";
+        }).catch(function () { fila.querySelector("[role=alert]").textContent = "WhatsApp se abrió, pero no se pudo anotar el aviso."; });
+    });
+    lista.addEventListener("submit", async function (e) {
+        var form = e.target.closest("[data-sin-celular]");
+        if (!form) return;
+        e.preventDefault();
+        // La pestaña se abre antes de esperar al servidor: si no, el navegador la bloquea.
+        var pestana = window.open("", "_blank"), fila = form.closest("[data-aviso]"), r;
+        try { r = await (await fetch(form.action, { method: "POST", body: new FormData(form) })).json(); }
+        catch (x) { r = { error: "No se pudo conectar. Inténtalo otra vez." }; }
+        fila.querySelector("[role=alert]").textContent = r.error || "";
+        if (!r.enlace) { if (pestana) pestana.close(); return; }
+        hecho(fila);
+        fila.querySelector(".quien .dato").textContent = form.elements.telefono.value;
+        form.remove();
+        var url = enlaceWhatsapp(r.enlace);
+        if (pestana) { pestana.opener = null; pestana.location.href = url; } else location.href = url;
+    });
+})();
+</script>

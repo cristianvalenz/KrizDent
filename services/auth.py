@@ -13,14 +13,26 @@ su clinica_id es nulo, y el guardia de abajo solo lo deja entrar al panel de
 administración. Así, quien alquila el sistema nunca ve historias clínicas.
 """
 
+import time
 from datetime import date, datetime, timezone
 from functools import wraps
+from hmac import compare_digest
 
-from flask import flash, g, redirect, render_template, request, session, url_for
+from flask import (abort, flash, g, has_request_context, redirect, render_template,
+                   request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from services.constantes import MODULO_DE_BLUEPRINT, MODULOS
-from services.supabase_client import sb
+from services.fechas import hoy
+from services.seguridad import huella_de_clave
+from services.base import sb
+
+# PostgreSQL anota en el registro de cambios quién hizo cada uno.
+if hasattr(sb, "quien"):
+    sb.quien = lambda: session.get("usuario_id") if has_request_context() else None
+
+# Aunque se use a diario, cada semana hay que volver a escribir la contraseña.
+DURACION_MAXIMA = 7 * 24 * 3600
 
 # Endpoints que se pueden ver sin haber iniciado sesión.
 LIBRES = {"auth.entrar", "publico.inicio", "static"}
@@ -41,6 +53,23 @@ def clave_correcta(usuario: dict, clave: str) -> bool:
 
 
 # ---------------------------------------------------------------------
+# Búsqueda de cuentas
+# ---------------------------------------------------------------------
+
+def buscar_cuentas(campo: str, valor: str, columnas: str = "*") -> list:
+    """
+    Cuentas cuyo usuario o correo es EXACTAMENTE el valor, sin distinguir
+    mayúsculas. ilike trata % _ y * como comodines: se escapan los dos
+    primeros y se vuelve a comparar aquí, para que nadie entre con "%".
+    """
+    if not valor:
+        return []
+    patron = valor.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    filas = sb.table("usuarios").select(columnas).ilike(campo, patron).execute().data or []
+    return [f for f in filas if (f.get(campo) or "").lower() == valor.lower()]
+
+
+# ---------------------------------------------------------------------
 # Sesión
 # ---------------------------------------------------------------------
 
@@ -58,6 +87,8 @@ def _olvidar_cache() -> None:
 def iniciar_sesion(usuario: dict) -> None:
     session.clear()
     session["usuario_id"] = usuario["id"]
+    session["huella"] = huella_de_clave(usuario)
+    session["desde"] = int(time.time())
     session.permanent = True
     _olvidar_cache()
     sb.table("usuarios").update(
@@ -76,9 +107,11 @@ def usuario_actual():
         return g.usuario
     g.usuario = None
     uid = session.get("usuario_id")
-    if uid:
+    if uid and time.time() - session.get("desde", 0) < DURACION_MAXIMA:
         filas = sb.table("usuarios").select("*").eq("id", uid).limit(1).execute().data
-        if filas and filas[0]["activo"]:
+        # La huella deja de coincidir cuando cambia la contraseña.
+        if (filas and filas[0]["activo"]
+                and compare_digest(session.get("huella") or "", huella_de_clave(filas[0]))):
             g.usuario = filas[0]
     return g.usuario
 
@@ -146,20 +179,16 @@ def logo_clinica():
     porque el logo tardó. Se cachea por petición porque el encabezado se
     vuelve a pintar en cada página del PDF.
     """
-    from urllib.request import urlopen                # import local: solo lo usa el PDF
+    from services.storage import leer, ruta_de_url     # import local: solo lo usa el PDF
 
     if "logo_bytes" in g:
         return g.logo_bytes
 
     g.logo_bytes = None
-    actual = clinica_actual()
-    url = (actual or {}).get("logo_url")
-    if url and not url.lower().split("?")[0].endswith(".svg"):
-        try:
-            with urlopen(url, timeout=4) as respuesta:
-                g.logo_bytes = respuesta.read()
-        except Exception:
-            g.logo_bytes = None
+    ruta = ruta_de_url((clinica_actual() or {}).get("logo_url"))
+    if ruta and not ruta.endswith(".svg"):
+        encontrado = leer(ruta)
+        g.logo_bytes = encontrado[0] if encontrado else None
     return g.logo_bytes
 
 
@@ -200,7 +229,7 @@ def suscripcion_vigente(clinica: dict) -> bool:
         return True                      # sin fecha = sin vencimiento
     if isinstance(vence, str):
         vence = date.fromisoformat(vence)
-    return vence >= date.today()
+    return vence >= hoy()
 
 
 # ---------------------------------------------------------------------
@@ -230,9 +259,16 @@ def registrar_guardia(app):
         if blueprint in SIEMPRE:
             return None
 
+        # Entró con una contraseña débil (las antiguas de 5 caracteres): no
+        # avanza hasta cambiarla.
+        if session.get("cambiar_clave"):
+            if request.is_json:
+                return {"ok": False, "error": "Primero cambia tu contraseña."}, 403
+            return redirect(url_for("auth.perfil"))
+
         # El superadministrador solo administra la plataforma.
         if usuario["rol"] == "superadmin":
-            if blueprint == "admin":
+            if blueprint in ("admin", "archivos"):     # archivos: solo los logos
                 return None
             return redirect(url_for("admin.clinicas"))
 
@@ -304,40 +340,93 @@ def requiere_superadmin(vista):
 # Consultas con aislamiento automático
 # ---------------------------------------------------------------------
 
+def _tabla(tabla: str):
+    """
+    La tabla, ya declarada para la clínica de la sesión. Con PostgreSQL la base
+    aplica además sus propias políticas (RLS) con ese dato; con Supabase, que
+    entra con la llave de servicio, el filtro es el de estos ayudantes.
+    """
+    por_clinica = getattr(sb, "para_clinica", None)
+    return (por_clinica(clinica_id()) if por_clinica else sb).table(tabla)
+
+
+def contiene(consulta, columnas, texto: str):
+    """Filtra las filas que contienen el texto en alguna de las columnas."""
+    limpio = texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    patron = f"%{limpio}%"
+    if hasattr(consulta, "alguna_ilike"):
+        return consulta.alguna_ilike(columnas, patron)
+    # En Supabase el valor va entre comillas: sin ellas, buscar «Pérez, Ana» se
+    # leería como dos condiciones y fallaría.
+    citado = patron.replace("\\", "\\\\").replace('"', '\\"')
+    return consulta.or_(",".join(f'{c}.ilike."{citado}"' for c in columnas))
+
+
 def sel(tabla: str, columnas: str = "*", **kw):
     """SELECT ya filtrado por la clínica de la sesión."""
-    return sb.table(tabla).select(columnas, **kw).eq("clinica_id", clinica_id())
+    return _tabla(tabla).select(columnas, **kw).eq("clinica_id", clinica_id())
+
+
+# Columnas que apuntan a otra tabla de la clínica.
+REFERENCIAS = {
+    "paciente_id":    "pacientes",
+    "profesional_id": "profesionales",
+    "tratamiento_id": "tratamientos",
+    "historial_id":   "historial",
+    "producto_id":    "productos_almacen",
+}
+
+
+def _comprobar_referencias(datos) -> None:
+    """
+    Impide colgar un dato de un paciente (o tratamiento, producto...) de otra
+    clínica cambiando el número en la dirección o en el formulario. Vive en los
+    ayudantes, y no en cada ruta, para que una ruta nueva no lo pueda olvidar.
+    """
+    ya_vistas = g.setdefault("referencias_ok", set())
+    for fila in datos if isinstance(datos, list) else [datos]:
+        for columna, tabla in REFERENCIAS.items():
+            valor = fila.get(columna)
+            if valor is None or (tabla, valor) in ya_vistas:
+                continue
+            if not sel(tabla, "id").eq("id", valor).limit(1).execute().data:
+                abort(404)
+            ya_vistas.add((tabla, valor))
 
 
 def ins(tabla: str, datos):
     """INSERT con el clinica_id de la sesión puesto automáticamente."""
+    _comprobar_referencias(datos)
     cid = clinica_id()
     if isinstance(datos, list):
         datos = [{**fila, "clinica_id": cid} for fila in datos]
     else:
         datos = {**datos, "clinica_id": cid}
-    return sb.table(tabla).insert(datos)
+    return _tabla(tabla).insert(datos)
 
 
 def ups(tabla: str, datos, **kw):
     """
     UPSERT con el clinica_id puesto. No lleva filtro .eq() porque el conflicto
-    lo resuelve la clave única de la tabla; como esas claves cuelgan siempre de
-    paciente_id (que ya es de una sola clínica), el aislamiento se mantiene.
+    lo resuelve la clave única de la tabla. Esas claves cuelgan siempre de
+    paciente_id, y por eso antes se comprueba que el paciente sea de la clínica:
+    sin eso se podría pisar el odontograma de un paciente ajeno.
     """
+    _comprobar_referencias(datos)
     cid = clinica_id()
     if isinstance(datos, list):
         datos = [{**fila, "clinica_id": cid} for fila in datos]
     else:
         datos = {**datos, "clinica_id": cid}
-    return sb.table(tabla).upsert(datos, **kw)
+    return _tabla(tabla).upsert(datos, **kw)
 
 
 def upd(tabla: str, datos: dict):
     """UPDATE que solo puede tocar filas de la clínica de la sesión."""
-    return sb.table(tabla).update(datos).eq("clinica_id", clinica_id())
+    _comprobar_referencias(datos)
+    return _tabla(tabla).update(datos).eq("clinica_id", clinica_id())
 
 
 def dele(tabla: str):
     """DELETE que solo puede borrar filas de la clínica de la sesión."""
-    return sb.table(tabla).delete().eq("clinica_id", clinica_id())
+    return _tabla(tabla).delete().eq("clinica_id", clinica_id())

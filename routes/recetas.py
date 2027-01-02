@@ -2,7 +2,9 @@
 
 from flask import Blueprint, Response, abort, jsonify, render_template, request, url_for
 
+from services.ficha_medica import reglas_receta, resumen
 from services.receta_pdf import generar_receta_pdf
+from services.fechas import hoy
 from services.auth import ins, sel
 
 
@@ -50,6 +52,7 @@ def nueva(paciente_id):
         creada = ins("recetas", {
             "paciente_id": paciente_id,
             "contenido": contenido,
+            "fecha": hoy().isoformat(),
             "odontologo_nombre": (request.form.get("odontologo_nombre") or "").strip() or None,
             "odontologo_cop": (request.form.get("odontologo_cop") or "").strip() or None,
         }).execute().data[0]
@@ -60,7 +63,9 @@ def nueva(paciente_id):
             "pdf_url": url_for("recetas.descargar", receta_id=creada["id"]),
         })
 
-    return render_template("recetas/formulario.html", paciente=paciente)
+    ficha = resumen(paciente_id)
+    return render_template("recetas/formulario.html", paciente=paciente, ficha=ficha,
+                           reglas=reglas_receta(paciente, ficha))
 
 
 @bp.route("/<int:receta_id>/pdf")
@@ -69,12 +74,11 @@ def descargar(receta_id):
     paciente = _obtener_paciente(receta["paciente_id"])
 
     pdf = generar_receta_pdf(receta, paciente)
-    nombre_archivo = f"receta_{paciente['nombre'].replace(' ', '_')}_{receta['fecha']}.pdf"
 
     return Response(
         pdf,
         mimetype="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{nombre_archivo}"'},
+        headers={"Content-Disposition": f'inline; filename="receta-{receta_id}.pdf"'},
     )
 
 

@@ -1,0 +1,122 @@
+{% extends 'base.html' %}
+{% block titulo %}Ficha médica · {{ paciente.nombre }}{% endblock %}
+
+{% macro si_no(clave, pregunta, ayuda, valor) %}
+  <div class="kd-pregunta" data-pregunta>
+    <div><span id="p-{{ clave }}">{{ pregunta }}</span>{% if ayuda %}<small>{{ ayuda }}</small>{% endif %}</div>
+    <div class="kd-si-no" role="radiogroup" aria-labelledby="p-{{ clave }}">
+      {% for v, t in [('no', 'No'), ('si', 'Sí')] %}
+        <input type="radio" name="{{ clave }}" id="{{ clave }}-{{ v }}" value="{{ v }}" {{ 'checked' if valor == v }}><label class="{{ v }}" for="{{ clave }}-{{ v }}">{{ t }}</label>
+      {% endfor %}
+    </div>
+    {{ caller() }}
+  </div>
+{% endmacro %}
+
+{% block contenido %}
+{% set d = ficha.datos %}
+<div class="kd-encabezado">
+  <div>
+    <p class="kd-eyebrow">Ficha médica</p>
+    <h1>{{ paciente.nombre }}</h1>
+    <p class="subtitulo">{{ paciente.fecha_nac | edad if paciente.fecha_nac else 'Edad sin registrar' }}{% if ficha.actualizado_en %}, actualizada el {{ ficha.actualizado_en | fecha }}{% endif %}</p>
+  </div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('pacientes.detalle', paciente_id=paciente.id) }}">Volver a la ficha</a>
+</div>
+
+<div class="kd-medica">
+  <form method="post" class="card" id="form-medica">
+    <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+      <span>Pregúntale al paciente y marca <span class="kd-pista" id="faltan"></span></span>
+      <button class="btn btn-outline-secondary btn-sm" type="button" id="resto-no">Marcar lo que falta en «No»</button>
+    </div>
+    <div class="card-body">
+      <h2 class="kd-medica-grupo">Alergias y medicinas</h2>
+      {% call si_no('tiene_alergias', '¿Es alérgico(a) a algo?', 'Penicilina, antiinflamatorios, látex, anestesia', 'si' if paciente.alergias else ('no' if d.alergias_preguntadas)) %}
+        <input class="form-control detalle" name="alergias" maxlength="500" value="{{ paciente.alergias or '' }}" placeholder="¿A qué? Por ejemplo: penicilina" aria-label="A qué es alérgico">
+      {% endcall %}
+      {% call si_no('toma_medicinas', '¿Toma alguna medicina todos los días?', 'También pastillas para la presión, vitaminas o hierbas', d.toma_medicinas) %}
+        <textarea class="form-control detalle" name="medicinas" rows="3" maxlength="{{ largos.medicinas }}" placeholder="Una por línea. Por ejemplo: losartán 50 mg" aria-label="Qué medicinas toma">{{ d.medicinas or '' }}</textarea>
+      {% endcall %}
+
+      {% for titulo, preguntas in grupos %}
+        <h2 class="kd-medica-grupo">{{ titulo }}</h2>
+        {% for clave, pregunta, ayuda, _, _, _ in preguntas %}
+          {% call si_no(clave, pregunta, ayuda, (d.respuestas or {}).get(clave)) %}
+            <input class="form-control detalle" name="{{ clave }}_detalle" maxlength="200" value="{{ (d.detalles or {}).get(clave, '') }}" placeholder="Detalle, si hace falta" aria-label="Detalle">
+          {% endcall %}
+        {% endfor %}
+      {% endfor %}
+
+      <h2 class="kd-medica-grupo">Algo más</h2>
+      {% call si_no('tiene_otras', '¿Tiene otra enfermedad o una operación reciente?', '', d.tiene_otras) %}
+        <input class="form-control detalle" name="otras" maxlength="{{ largos.otras }}" value="{{ d.otras or '' }}" placeholder="¿Cuál?" aria-label="Qué otra enfermedad">
+      {% endcall %}
+      <div class="row g-2 mt-2">
+        <div class="col-sm-7"><label class="form-label" for="em-n">En una emergencia, llamar a</label>
+          <input class="form-control" id="em-n" name="emergencia_nombre" maxlength="{{ largos.emergencia_nombre }}" value="{{ d.emergencia_nombre or '' }}" placeholder="Nombre y parentesco"></div>
+        <div class="col-sm-5"><label class="form-label" for="em-t">Teléfono</label>
+          <input class="form-control" id="em-t" name="emergencia_telefono" type="tel" maxlength="{{ largos.emergencia_telefono }}" value="{{ d.emergencia_telefono or '' }}"></div>
+      </div>
+    </div>
+    <div class="kd-medica-guardar"><button class="btn btn-primary" type="submit">Guardar ficha médica</button></div>
+  </form>
+
+  <aside>
+    {% set sin_acciones = true %}{% include 'partials/_antes_de_atender.html' %}
+    <form class="card" method="post" action="{{ url_for('ficha_medica.anotar_presion', paciente_id=paciente.id) }}">
+      <div class="card-header">Presión de hoy</div>
+      <div class="card-body">
+        <div class="kd-presion">
+          <input class="form-control" name="sistolica" inputmode="numeric" pattern="[0-9]{2,3}" maxlength="3" required placeholder="120" aria-label="Número mayor">
+          <span>/</span>
+          <input class="form-control" name="diastolica" inputmode="numeric" pattern="[0-9]{2,3}" maxlength="3" required placeholder="80" aria-label="Número menor">
+          <input class="form-control" name="pulso" inputmode="numeric" pattern="[0-9]{2,3}" maxlength="3" placeholder="Pulso" aria-label="Pulso, opcional">
+        </div>
+        <button class="btn btn-primary btn-sm mt-2" type="submit">Anotar presión</button>
+        {% if presiones %}
+          <ul class="kd-presiones">
+            {% for p in presiones %}<li><strong class="dato">{{ p.sistolica }}/{{ p.diastolica }}</strong>
+              <span class="{{ p.nivel or '' }}">{{ p.nombre }}{% if p.pulso %}, pulso {{ p.pulso }}{% endif %}</span><small>{{ p.creado_en | fecha_hora }}</small></li>{% endfor %}
+          </ul>
+        {% else %}<p class="kd-pista mb-0 mt-2">Todavía no tiene medidas anotadas.</p>{% endif %}
+      </div>
+    </form>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById("form-medica"), faltan = document.getElementById("faltan"), resto = document.getElementById("resto-no");
+  const preguntas = [...form.querySelectorAll("[data-pregunta]")];
+  function revisar() {
+    let n = 0;
+    preguntas.forEach(p => {
+      const marcado = p.querySelector("input:checked"), si = !!marcado && marcado.value === "si";
+      p.classList.toggle("si", si);
+      const detalle = p.querySelector(".detalle");
+      detalle.disabled = !si;
+      detalle.required = si && ["alergias", "medicinas", "otras"].includes(detalle.name);
+      if (!marcado) n++;
+    });
+    faltan.textContent = n ? (n === 1 ? "Falta 1" : "Faltan " + n) : "Todo respondido";
+    resto.hidden = !n;
+  }
+  let cambios = false;
+  form.addEventListener("input", () => { cambios = true; });
+  form.addEventListener("change", e => {
+    cambios = true; revisar();
+    if (e.target.value === "si" && e.target.type === "radio") e.target.closest("[data-pregunta]").querySelector(".detalle").focus();
+  });
+  resto.addEventListener("click", () => {
+    preguntas.forEach(p => { if (!p.querySelector("input:checked")) p.querySelector("input[value=no]").checked = true; });
+    cambios = true; revisar();
+  });
+  form.addEventListener("submit", () => { cambios = false; });
+  window.addEventListener("beforeunload", e => { if (cambios) e.preventDefault(); });
+  revisar();
+})();
+</script>
+{% endblock %}

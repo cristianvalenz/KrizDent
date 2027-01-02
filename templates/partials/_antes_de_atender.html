@@ -1,0 +1,34 @@
+{# Recuadro «Antes de atender». Recibe: ficha (services.ficha_medica), paciente y, si se quiere, sin_acciones. #}
+<section class="kd-antes {{ 'alto' if ficha.altos else ('cuidado' if ficha.avisos or ficha.estado != 'al_dia' else 'bien') }}" aria-label="Antes de atender">
+  <div class="cuerpo">
+    <h2>
+      {%- if ficha.avisos %}Antes de atender, ten en cuenta
+      {%- elif ficha.estado == 'falta' %}Falta llenar la ficha médica
+      {%- elif ficha.estado == 'incompleta' %}La ficha médica está incompleta
+      {%- elif ficha.estado == 'antigua' %}Sin avisos, pero la ficha médica ya es antigua
+      {%- else %}Sin avisos médicos{% endif -%}
+    </h2>
+    {% if ficha.avisos %}
+      <ul>
+        {% for a in ficha.avisos %}<li class="{{ a.nivel }}"><strong>{{ a.titulo }}</strong>{% if a.nota %}<span>{{ a.nota }}</span>{% endif %}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% if ficha.medicinas %}<p><strong>Toma:</strong> {{ ficha.medicinas | replace('\r', '') | replace('\n', ', ') }}</p>{% endif %}
+    <p class="pie">
+      {%- if ficha.estado == 'falta' %}{{ 'Todavía no se le preguntó por sus enfermedades ni medicinas.' }}
+      {%- else %}Actualizada el {{ ficha.actualizado_en | fecha }}.
+        {%- if ficha.estado == 'incompleta' %} Falta{{ 'n' if ficha.pendientes > 1 }} {{ ficha.pendientes }} pregunta{{ 's' if ficha.pendientes > 1 }}.
+        {%- elif ficha.estado == 'antigua' %} Pregúntale si algo cambió.{% endif %}
+      {%- endif -%}
+    </p>
+  </div>
+  {% if not sin_acciones %}
+    <div class="acciones">
+      <a class="btn btn-sm {{ 'btn-primary' if ficha.estado in ('falta', 'incompleta') else 'btn-outline-secondary' }}"
+         href="{{ url_for('ficha_medica.ver', paciente_id=paciente.id) }}">{{ {'falta': 'Llenar ficha médica', 'incompleta': 'Completar ficha'}.get(ficha.estado, 'Ver ficha médica') }}</a>
+      {% if ficha.estado == 'antigua' %}
+        <form method="post" action="{{ url_for('ficha_medica.sigue_igual', paciente_id=paciente.id) }}"><button class="btn btn-primary btn-sm" type="submit">Todo sigue igual</button></form>
+      {% endif %}
+    </div>
+  {% endif %}
+</section>

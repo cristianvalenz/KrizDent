@@ -16,7 +16,9 @@ from datetime import date
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from services.constantes import CATEGORIAS_ALMACEN, ESTADOS_ARTICULO, TIPOS_MOVIMIENTO, UNIDADES_MEDIDA
-from services.auth import ins, sel, upd
+from services.dinero import leer_monto
+from services.fechas import hoy as hoy_lima
+from services.auth import contiene, ins, sel, upd
 
 
 bp = Blueprint("almacen", __name__, url_prefix="/almacen")
@@ -36,11 +38,11 @@ def lista():
     if categoria in CATEGORIAS_ALMACEN:
         consulta = consulta.eq("categoria", categoria)
     if q:
-        consulta = consulta.ilike("nombre", f"%{q}%")
+        consulta = contiene(consulta, ("nombre",), q)
 
     productos = consulta.order("nombre").execute().data or []
 
-    hoy = date.today()
+    hoy = hoy_lima()
     for p in productos:
         p["stock_bajo"] = p["stock_minimo"] is not None and float(p["stock_actual"]) <= float(p["stock_minimo"])
         if p["tiene_vencimiento"] and p["fecha_vencimiento"]:
@@ -134,16 +136,13 @@ def detalle(producto_id):
 @bp.route("/<int:producto_id>/entrada", methods=["POST"])
 def entrada(producto_id):
     """Ingresa stock nuevo (compra, donación, etc.), con costo opcional."""
-    try:
-        cantidad = float(request.form.get("cantidad") or 0)
-    except ValueError:
-        cantidad = 0
-    if cantidad <= 0:
+    cantidad = leer_monto(request.form.get("cantidad"))
+    if cantidad is None:
         flash("La cantidad tiene que ser mayor a cero.", "danger")
         return redirect(url_for("almacen.detalle", producto_id=producto_id))
 
     costo = request.form.get("costo_unitario")
-    costo_unitario = float(costo) if costo else None
+    costo_unitario = leer_monto(costo, permite_cero=True)
     motivo = (request.form.get("motivo") or "").strip() or "Ingreso de stock"
 
     _registrar_movimiento(producto_id, "entrada", cantidad, motivo, costo_unitario)
@@ -155,11 +154,8 @@ def entrada(producto_id):
 def salida(producto_id):
     """Descuenta stock por uso. No deja bajar de cero."""
     producto = _obtener_producto(producto_id)
-    try:
-        cantidad = float(request.form.get("cantidad") or 0)
-    except ValueError:
-        cantidad = 0
-    if cantidad <= 0:
+    cantidad = leer_monto(request.form.get("cantidad"))
+    if cantidad is None:
         flash("La cantidad tiene que ser mayor a cero.", "danger")
         return redirect(url_for("almacen.detalle", producto_id=producto_id))
     if cantidad > float(producto["stock_actual"]):
@@ -189,14 +185,8 @@ def _campos_del_formulario(form) -> dict:
         return valor or None
 
     tiene_vencimiento = form.get("tiene_vencimiento") == "si"
-    try:
-        stock_inicial = float(form.get("stock_inicial") or 0)
-    except ValueError:
-        stock_inicial = 0
-    try:
-        stock_minimo = float(form.get("stock_minimo")) if limpio("stock_minimo") else None
-    except ValueError:
-        stock_minimo = None
+    stock_inicial = leer_monto(form.get("stock_inicial")) or 0
+    stock_minimo = leer_monto(form.get("stock_minimo"), permite_cero=True)
 
     return {
         "nombre": (form.get("nombre") or "").strip(),

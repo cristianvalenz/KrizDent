@@ -1,10 +1,13 @@
 """Panel principal: cifras del día, próximas citas, ventas y alertas."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, render_template
 
+from services.ficha_medica import resumenes
 from services.auth import puede, sel
+from services.constantes import CITAS_POR_VENIR, ESTADOS_CITA
+from services.fechas import hoy as hoy_lima
 
 
 bp = Blueprint("dashboard", __name__)
@@ -18,6 +21,7 @@ def _ventas(desde: date, hasta: date) -> list:
     """
     return (
         sel("pagos", "monto, fecha, tratamientos(profesional_id, profesionales(nombre))")
+        .eq("anulado", False)
         .gte("fecha", desde.isoformat())
         .lte("fecha", hasta.isoformat())
         .execute().data or []
@@ -64,8 +68,10 @@ def _resumen_ventas(hoy: date) -> dict:
 
 @bp.route("/panel")
 def index():
-    hoy = datetime.now(timezone.utc).date()
-    inicio_hoy = datetime.combine(hoy, datetime.min.time(), tzinfo=timezone.utc)
+    # Sin zona horaria a propósito: las citas se guardan con la hora tal como se
+    # escribió, y así se comparan igual con las dos bases de datos.
+    hoy = hoy_lima()
+    inicio_hoy = datetime.combine(hoy, datetime.min.time())
     fin_hoy = inicio_hoy + timedelta(days=1)
     fin_semana = inicio_hoy + timedelta(days=7)
 
@@ -87,7 +93,7 @@ def index():
         sel("citas", "*, pacientes(id, nombre)")
         .gte("fecha_hora", fin_hoy.isoformat())
         .lt("fecha_hora", fin_semana.isoformat())
-        .eq("estado", "pendiente")
+        .in_("estado", list(CITAS_POR_VENIR))
         .order("fecha_hora")
         .limit(8)
         .execute().data or []
@@ -95,7 +101,7 @@ def index():
 
     pendientes_total = (
         sel("citas", "id", count="exact")
-        .eq("estado", "pendiente")
+        .in_("estado", list(CITAS_POR_VENIR))
         .gte("fecha_hora", inicio_hoy.isoformat())
         .limit(0).execute().count or 0
     )
@@ -104,16 +110,17 @@ def index():
         sel("pacientes", "id, nombre, creado_en, telefono")
         .eq("activo", True).order("creado_en", desc=True).limit(5)
         .execute().data or []
-    )
+    ) if puede("pacientes") else None
 
-    # Distribución de piezas con hallazgos, para la barra del panel.
-    piezas = (
-        sel("odontograma", "estado").neq("estado", "sano")
+    medicos = resumenes(c["paciente_id"] for c in citas_hoy) if puede("pacientes") else {}
+
+    # Piezas con caries: la caries se marca por cara, y una pieza con varias
+    # caras afectadas cuenta una sola vez.
+    con_caries = (
+        sel("odontograma_caras", "paciente_id, pieza").eq("estado", "caries")
         .execute().data or []
     )
-    resumen_piezas = {}
-    for p in piezas:
-        resumen_piezas[p["estado"]] = resumen_piezas.get(p["estado"], 0) + 1
+    piezas_con_caries = len({(f["paciente_id"], f["pieza"]) for f in con_caries})
 
     # --- Alertas del almacén: falta stock, está por vencer o está malogrado --
     # Son tres cosas distintas: un instrumental puede tener stock de sobra y
@@ -122,8 +129,8 @@ def index():
         sel("productos_almacen", "id, nombre, stock_actual, stock_minimo, unidad_medida, "
                                  "tiene_vencimiento, fecha_vencimiento, estado, nota_estado")
         .eq("activo", True).execute().data or []
-    )
-    hoy_fecha = date.today()
+    ) if puede("almacen") else []
+    hoy_fecha = hoy
     alertas_stock_bajo, alertas_vencimiento, alertas_mal_estado = [], [], []
     for p in productos:
         if p.get("estado") == "mal_estado":
@@ -144,11 +151,11 @@ def index():
     return render_template(
         "index.html",
         total_pacientes=total_pacientes,
-        citas_hoy=citas_hoy,
-        proximas=proximas,
+        citas_hoy=citas_hoy, medicos=medicos,
+        proximas=proximas, estados_cita=ESTADOS_CITA,
         pendientes_total=pendientes_total,
         ultimos_pacientes=ultimos_pacientes,
-        resumen_piezas=resumen_piezas,
+        piezas_con_caries=piezas_con_caries,
         alertas_stock_bajo=alertas_stock_bajo,
         alertas_vencimiento=alertas_vencimiento,
         alertas_mal_estado=alertas_mal_estado,

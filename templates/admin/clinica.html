@@ -26,7 +26,7 @@
           <div class="col-12 d-flex align-items-start gap-3">
             <div class="kd-logo-previa">
               {% if clinica.logo_url %}
-                <img src="{{ clinica.logo_url }}" alt="Logo de {{ clinica.nombre }}">
+                <img src="{{ clinica.logo_url | url_privada }}" alt="Logo de {{ clinica.nombre }}">
               {% else %}
                 <span>{{ clinica.nombre | iniciales }}</span>
               {% endif %}
@@ -149,8 +149,8 @@
           </div>
           <div class="col-md-6">
             <label class="form-label" for="u-clave">Contraseña inicial</label>
-            <input class="form-control" id="u-clave" name="clave" placeholder="{{ clave_defecto }}">
-            <div class="form-text">Vacío = {{ clave_defecto }}. La puede cambiar al entrar.</div>
+            <input class="form-control" id="u-clave" name="clave" autocomplete="off" placeholder="Generar al azar">
+            <div class="form-text">Vacío = se genera una al azar y se muestra una sola vez.</div>
           </div>
           <div class="col-12">
             <label class="form-label">Módulos a los que entra</label>
@@ -236,7 +236,7 @@
                 <form method="post" action="{{ url_for('admin.reiniciar_clave', usuario_id=u.id) }}"
                       class="d-flex gap-1"
                       onsubmit="return confirm('Se cambiará la contraseña de {{ u.usuario }}. ¿Continuar?')">
-                  <input class="form-control form-control-sm" name="clave" placeholder="{{ clave_defecto }}"
+                  <input class="form-control form-control-sm" name="clave" autocomplete="off" placeholder="Al azar"
                          style="width:110px" aria-label="Nueva contraseña">
                   <button class="btn btn-outline-secondary btn-sm text-nowrap" type="submit">Reiniciar clave</button>
                 </form>

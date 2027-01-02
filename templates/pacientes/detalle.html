@@ -4,183 +4,174 @@
 {% block contenido %}
 
 <!-- ================= CABECERA DEL PACIENTE (fija, fuera de las pestañas) ================= -->
-<div class="card mb-3">
-  <div class="card-body d-flex flex-wrap gap-3 align-items-center">
-    <div class="kd-avatar grande">{{ paciente.nombre | iniciales }}</div>
-
-    <div class="flex-grow-1">
-      <p class="kd-eyebrow mb-1">Historia clínica #{{ '%05d' % paciente.id }}</p>
-      <h1 class="h4 mb-1">
-        {{ paciente.nombre }}
-        {% if not paciente.activo %}
-          <span class="badge text-bg-secondary align-middle" style="font-size:.6rem">Inactivo</span>
-        {% endif %}
-      </h1>
-      <div class="small text-muted d-flex flex-wrap gap-3">
-        <span class="dato">{{ paciente.documento or 'Sin documento' }}</span>
-        <span class="dato">{{ paciente.fecha_nac | edad }}</span>
-        <span class="dato">{{ paciente.telefono or 'Sin teléfono' }}</span>
-        <span>{{ paciente.email or 'Sin email' }}</span>
-      </div>
-      {% if paciente.direccion %}
-        <div class="small text-muted mt-1">{{ paciente.direccion }}</div>
-      {% endif %}
-    </div>
-
-    <div class="d-flex gap-2">
-      <a class="btn btn-outline-secondary btn-sm"
-         href="{{ url_for('citas.nueva', paciente_id=paciente.id) }}">Agendar cita</a>
-      <a class="btn btn-outline-secondary btn-sm"
-         href="{{ url_for('pacientes.editar', paciente_id=paciente.id) }}">Editar datos</a>
-      {% if paciente.activo %}
-        <form method="post" action="{{ url_for('pacientes.baja', paciente_id=paciente.id) }}"
-              onsubmit="return confirm('El paciente pasará a inactivos. Su historial se conserva. ¿Continuar?')">
-          <button class="btn btn-outline-secondary btn-sm" type="submit">Dar de baja</button>
-        </form>
-      {% else %}
-        <form method="post" action="{{ url_for('pacientes.reactivar', paciente_id=paciente.id) }}">
-          <button class="btn btn-outline-secondary btn-sm" type="submit">Reactivar</button>
-        </form>
-      {% endif %}
-    </div>
+<header class="kd-ficha-cabecera">
+  <div>
+    <p class="kd-eyebrow">Historia clínica n.º {{ '%05d' % paciente.id }}</p>
+    <h1>{{ paciente.nombre }}{% if not paciente.activo %} <span class="kd-estado estado-cancelada align-middle">Inactivo</span>{% endif %}</h1>
+    <p class="kd-contacto">
+      {%- for dato in [paciente.telefono, paciente.email, paciente.direccion] if dato %}<span>{{ dato }}</span>
+      {%- else %}<span>Sin datos de contacto</span>{% endfor -%}
+    </p>
   </div>
 
-  {% if paciente.alergias %}
-    <div class="card-header border-top border-bottom-0 d-flex align-items-center gap-2 kd-aviso-alerta">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M12 3 2.5 20h19L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-        <path d="M12 9.5v5M12 17.2v.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
-      </svg>
-      <strong class="small">Alergias:</strong>
-      <span class="small">{{ paciente.alergias }}</span>
-    </div>
-  {% else %}
-    <div class="card-header border-top border-bottom-0 d-flex align-items-center gap-2 kd-aviso-ok">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M20 6 9 17l-5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <strong class="small">Alergias:</strong>
-      <span class="small">Sin alergias</span>
-    </div>
-  {% endif %}
+  <div class="d-flex flex-wrap gap-2">
+    {% if 'agenda' in modulos_visibles %}
+      <a class="btn btn-primary btn-sm" href="{{ url_for('citas.nueva', paciente_id=paciente.id) }}">Agendar cita</a>
+    {% endif %}
+    <a class="btn btn-outline-secondary btn-sm"
+       href="{{ url_for('pacientes.editar', paciente_id=paciente.id) }}">Editar datos</a>
+    {% if paciente.activo %}
+      <form method="post" action="{{ url_for('pacientes.baja', paciente_id=paciente.id) }}"
+            onsubmit="return confirm('El paciente pasará a inactivos. Su historial se conserva. ¿Continuar?')">
+        <button class="btn btn-outline-secondary btn-sm" type="submit">Dar de baja</button>
+      </form>
+    {% else %}
+      <form method="post" action="{{ url_for('pacientes.reactivar', paciente_id=paciente.id) }}">
+        <button class="btn btn-outline-secondary btn-sm" type="submit">Reactivar</button>
+      </form>
+    {% endif %}
+  </div>
+</header>
+
+{% include 'partials/_antes_de_atender.html' %}
+
+<dl class="kd-datos-clave">
+  <div>
+    <dt>Edad</dt>
+    <dd>{{ paciente.fecha_nac | edad }}</dd>
+  </div>
+  <div>
+    <dt>Documento</dt>
+    <dd>{{ paciente.documento or 'Sin documento' }}</dd>
+  </div>
+  <div>
+    <dt>Última atención</dt>
+    <dd>{{ (entradas[0].fecha | fecha) if entradas else 'Sin atenciones' }}</dd>
+  </div>
+  <div>
+    <dt>Próxima cita</dt>
+    <dd>{% if proxima_cita %}{{ proxima_cita.fecha_hora | fecha_hora }}<small>{{ proxima_cita.motivo or '' }}</small>{% else %}Sin agendar{% endif %}</dd>
+  </div>
+  {% if ve_cuenta %}<div>
+    <dt>{{ 'Saldo a favor' if saldo_pendiente < 0 else 'Saldo pendiente' }}</dt>
+    <dd class="{{ 'kd-debe' if saldo_pendiente > 0 }}">S/ {{ '%.2f' | format(saldo_pendiente | abs) }}</dd>
+  </div>{% endif %}
+</dl>
+
+<!-- ================= SECCIONES DE LA FICHA ================= -->
+<div class="nav kd-tabs-paciente" role="tablist" aria-label="Secciones de la ficha">
+  {% for clave, nombre, cantidad in [
+      ('historia', 'Historia clínica', entradas | length),
+      ('odontograma', 'Odontograma', plan_tratamiento | length),
+      ('periodontograma', 'Periodontograma', periodontogramas | length),
+      ('presupuesto', 'Cuenta', tratamientos | length),
+      ('recetas', 'Recetas', recetas | length),
+      ('consentimientos', 'Consentimientos', consentimientos | length),
+      ('laboratorio', 'Laboratorio', laboratorio | length),
+      ('citas', 'Citas', citas | length)]
+      if (clave != 'presupuesto' or ve_cuenta) and (clave != 'recetas' or ve_recetas) %}
+    <button class="nav-link {{ 'active' if loop.first }}" id="boton-{{ clave }}" type="button" role="tab"
+            data-bs-toggle="pill" data-bs-target="#tab-{{ clave }}" aria-controls="tab-{{ clave }}"
+            aria-selected="{{ 'true' if loop.first else 'false' }}">{{ nombre }}{% if cantidad %}<span class="cuenta">{{ cantidad }}</span>{% endif %}</button>
+  {% endfor %}
 </div>
 
-<!-- ================= PESTAÑAS DE LA FICHA ================= -->
-<div class="row g-3">
-  <div class="col-lg-2">
-    <div class="nav flex-lg-column nav-pills kd-tabs-paciente" role="tablist" aria-orientation="vertical">
-      <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-historia" type="button">Historia clínica</button>
-      <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-odontograma" type="button">Odontograma</button>
-      <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-periodontograma" type="button">Periodontograma</button>
-      <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-presupuesto" type="button">Estado de cuenta</button>
-      <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-recetas" type="button">Prescripciones</button>
-      <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-consentimientos" type="button">Consentimientos</button>
-      <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-laboratorio" type="button">Laboratorio</button>
-      <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-citas" type="button">Citas</button>
-    </div>
-  </div>
+    <div class="tab-content kd-hojas">
 
-  <div class="col-lg-10">
-    <div class="tab-content">
+      {% macro opciones_pieza(elegida) %}
+        {% set piezas = filas_dentales.superior + filas_dentales.inferior %}
+        {% if elegida and elegida not in piezas %}<option value="{{ elegida }}" selected>Pieza {{ elegida }}</option>{% endif %}
+        {% for p in piezas if p not in filas_dentales.sin_salir or p == elegida %}<option value="{{ p }}" {{ 'selected' if p == elegida }}>Pieza {{ p }}</option>{% endfor %}
+      {% endmacro %}
 
       <!-- ================= HISTORIA CLÍNICA ================= -->
-      <div class="tab-pane fade show active" id="tab-historia" role="tabpanel">
+      <div class="tab-pane fade show active" id="tab-historia" role="tabpanel" aria-labelledby="boton-historia">
         <div class="card">
-          <div class="card-header d-flex justify-content-between align-items-center">
-            <span>Historial clínico <span class="text-muted fw-normal small">· {{ entradas | length }} entrada(s)</span></span>
+          <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+            <span>Evoluciones</span>
             <div class="d-flex gap-2">
               <a class="btn btn-outline-secondary btn-sm" target="_blank"
-                 href="{{ url_for('pacientes.historial_pdf', paciente_id=paciente.id) }}">
-                Descargar PDF
-              </a>
-              <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalHistorial">
-                Nueva entrada
-              </button>
+                 href="{{ url_for('pacientes.historial_pdf', paciente_id=paciente.id) }}">Descargar PDF</a>
+              <button class="btn btn-primary btn-sm" type="button" data-nueva-entrada>Nueva evolución</button>
             </div>
           </div>
 
-          <div class="card-body">
-            {% if entradas %}
-              <div class="kd-timeline">
-                {% for e in entradas %}
-                  <div class="kd-evento">
-                    <div class="d-flex justify-content-between align-items-start gap-2">
-                      <p class="kd-eyebrow mb-1">{{ e.fecha | fecha }}</p>
-                      <form method="post" action="{{ url_for('historial.eliminar', entrada_id=e.id) }}"
-                            onsubmit="return confirm('Se eliminará esta entrada y sus imágenes. ¿Continuar?')">
-                        <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
-                        <button class="btn btn-link btn-sm text-decoration-none p-0 text-muted"
-                                style="font-size:.76rem" type="submit">Eliminar</button>
-                      </form>
-                    </div>
+          {% for e in entradas %}
+            <article class="kd-evolucion">
+              <time datetime="{{ e.fecha }}">{{ e.fecha | fecha }}</time>
+              <div class="cuerpo">
+                <h3>{{ e.diagnostico or e.tratamiento or 'Evolución' }}</h3>
+                {% if e.diagnostico and e.tratamiento %}<p>{{ e.tratamiento }}</p>{% endif %}
+                {% if e.notas %}<p class="notas">{{ e.notas }}</p>{% endif %}
 
-                    {% if e.diagnostico %}
-                      <div class="fw-semibold">{{ e.diagnostico }}</div>
-                    {% endif %}
-                    {% if e.tratamiento %}
-                      <div class="small mt-1"><span class="text-muted">Tratamiento:</span> {{ e.tratamiento }}</div>
-                    {% endif %}
-                    {% if e.notas %}
-                      <div class="small text-muted mt-1">{{ e.notas }}</div>
-                    {% endif %}
-
-                    {% if e.historial_imagenes %}
-                      <div class="d-flex flex-wrap gap-2 mt-2">
-                        {% for img in e.historial_imagenes %}
-                          <div class="kd-miniatura">
-                            <a href="{{ img.url }}" target="_blank" rel="noopener"
-                               title="{{ img.nombre_orig }}">
-                              <img src="{{ img.url }}" alt="{{ img.nombre_orig or 'Imagen clínica' }}" loading="lazy">
-                            </a>
-                            <form method="post"
-                                  action="{{ url_for('historial.eliminar_imagen', imagen_id=img.id) }}"
-                                  onsubmit="return confirm('¿Eliminar esta imagen?')">
-                              <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
-                              <button class="quitar" type="submit" title="Eliminar imagen">✕</button>
-                            </form>
-                          </div>
-                        {% endfor %}
+                {% if e.historial_imagenes %}
+                  <div class="d-flex flex-wrap gap-2 mt-2">
+                    {% for img in e.historial_imagenes %}
+                      <div class="kd-miniatura">
+                        <a href="{{ img.url | url_privada }}" target="_blank" rel="noopener" title="{{ img.nombre_orig }}">
+                          <img src="{{ img.url | url_privada }}" alt="{{ img.nombre_orig or 'Imagen clínica' }}" loading="lazy">
+                        </a>
+                        {% if es_titular %}<form method="post" action="{{ url_for('historial.eliminar_imagen', imagen_id=img.id) }}"
+                              onsubmit="return confirm('¿Eliminar esta imagen?')">
+                          <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
+                          <button class="quitar" type="submit" aria-label="Eliminar imagen" title="Eliminar imagen">✕</button>
+                        </form>{% endif %}
+                        <select class="de-pieza" data-imagen="{{ img.id }}" aria-label="Diente que muestra la imagen">
+                          <option value="">Toda la boca</option>
+                          {{ opciones_pieza(img.pieza) }}
+                        </select>
                       </div>
-                    {% endif %}
+                    {% endfor %}
                   </div>
-                {% endfor %}
+                {% endif %}
               </div>
-            {% else %}
-              <div class="kd-vacio">
-                <strong>Sin entradas todavía</strong>
-                Registra el primer diagnóstico con el botón «Nueva entrada».
+              <div class="acciones">
+                <button class="kd-enlace" type="button"
+                        data-editar-entrada="{{ url_for('historial.editar', entrada_id=e.id) }}"
+                        data-fecha="{{ e.fecha }}" data-diagnostico="{{ e.diagnostico or '' }}"
+                        data-tratamiento="{{ e.tratamiento or '' }}" data-notas="{{ e.notas or '' }}">Editar</button>
+                {% if es_titular %}<form method="post" action="{{ url_for('historial.eliminar', entrada_id=e.id) }}"
+                      onsubmit="return confirm('Se eliminará esta evolución y sus imágenes. ¿Continuar?')">
+                  <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
+                  <button class="kd-enlace peligro" type="submit">Eliminar</button>
+                </form>{% endif %}
               </div>
-            {% endif %}
-          </div>
+            </article>
+          {% else %}
+            <div class="kd-vacio">
+              <strong>Todavía no hay evoluciones</strong>
+              Anota la primera atención con «Nueva evolución».
+            </div>
+          {% endfor %}
         </div>
       </div>
 
       <!-- ================= ODONTOGRAMA ================= -->
-      <div class="tab-pane fade" id="tab-odontograma" role="tabpanel">
+      <div class="tab-pane fade" id="tab-odontograma" role="tabpanel" aria-labelledby="boton-odontograma">
         <div class="card mb-3">
           <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
             <span>
               Odontograma
               <span class="text-muted fw-normal small">
                 · notación FDI ·
-                {{ '20 piezas temporales' if paciente.tipo_paciente == 'nino' else '32 piezas permanentes' }}
+                {{ {'nino': '20 dientes de leche', 'mixta': 'dientes de leche y permanentes'}.get(paciente.tipo_paciente, '32 piezas permanentes') }}
               </span>
             </span>
             <div class="d-flex align-items-center gap-3">
               <span class="kd-guardado" id="odontograma-aviso"></span>
-              <button class="btn btn-outline-secondary btn-sm" id="odontograma-reiniciar" type="button">
+              {% if es_titular %}<button class="btn btn-outline-secondary btn-sm" id="odontograma-reiniciar" type="button">
                 Reiniciar
-              </button>
+              </button>{% endif %}
             </div>
           </div>
 
           <!-- Versiones: "Evolución" es el estado vivo de abajo; Inicial/Alta
                son fotos congeladas de un momento puntual del tratamiento. -->
-          <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+          <div class="card-header d-flex flex-wrap gap-2 align-items-center fw-normal">
             <span class="small text-muted">Versión:</span>
             <button class="btn btn-outline-secondary btn-sm" type="button"
                     onclick="guardarVersionOdontograma('inicial')">
-              Guardar estado actual como «Inicial»
+              Guardar como «Inicial»
             </button>
             <span class="small text-muted">
               {{ ('Guardada el ' ~ (version_inicial.fecha | fecha)) if version_inicial else 'Sin guardar' }}
@@ -188,7 +179,7 @@
             <span class="mx-2 text-muted">·</span>
             <button class="btn btn-outline-secondary btn-sm" type="button"
                     onclick="guardarVersionOdontograma('alta')">
-              Guardar estado actual como «Alta»
+              Guardar como «Alta»
             </button>
             <span class="small text-muted">
               {{ ('Guardada el ' ~ (version_alta.fecha | fecha)) if version_alta else 'Sin guardar' }}
@@ -200,63 +191,74 @@
             <!-- Barra de pinceles: se elige uno y luego se pinta sobre el diagrama.
                  Agrupada por alcance, porque no es lo mismo marcar una cara que
                  la pieza entera. -->
+            {% macro pincel(nivel, clave, nombre, muestra, ayuda) %}
+              <button class="kd-pincel" type="button" data-nivel="{{ nivel }}" data-estado="{{ clave }}" aria-pressed="false" title="{{ ayuda }}">
+                <span data-muestra='{{ muestra | tojson }}'></span>{{ nombre }}
+              </button>
+            {% endmacro %}
             <div class="kd-barra-pincel mb-3">
               <div class="kd-pincel-grupo">
-                <span class="kd-pincel-titulo">Por cara</span>
-                <div class="kd-paleta">
-                  {% for clave in ["caries", "obturado", "obturado_mal"] %}
-                    {% set info = estados_cara[clave] %}
-                    <button class="kd-pincel" type="button" data-estado="{{ clave }}" data-nivel="cara"
-                            title="Pinta solo el sector exacto (oclusal, mesial, distal, vestibular o lingual) donde hagas clic.">
-                      <span class="muestra" style="background:{{ info.color }}"></span>
-                      {{ info.corto }}
-                    </button>
-                  {% endfor %}
-                </div>
+                <span class="kd-pincel-titulo">Consultar</span>
+                <button class="kd-pincel activo" type="button" data-nivel="ver" data-estado="ver" aria-pressed="true"
+                        title="Abre el panel del diente: estado, tratamientos y cambios.">
+                  <span data-muestra="{}"></span>Ver diente
+                </button>
+                {% if paciente.tipo_paciente == 'mixta' %}
+                  {{ pincel("recambio", "recambio", "Cambiar diente", {"estado": "sin_salir"}, "Cambia un diente de leche por el permanente. Otro clic lo devuelve.") }}
+                {% endif %}
+              </div>
+
+              <div class="kd-pincel-grupo">
+                <span class="kd-pincel-titulo">Una cara</span>
+                {% for clave in ["caries", "obturado", "obturado_mal"] %}
+                  {{ pincel("cara", clave, estados_cara[clave].corto, {"caras": {"vestibular": clave}},
+                            "Marca solo la cara donde hagas clic. Otro clic la quita.") }}
+                {% endfor %}
+              </div>
+
+              <div class="kd-pincel-grupo">
+                <span class="kd-pincel-titulo">Raíz</span>
+                {{ pincel("endodoncia", "pendiente", "Endodoncia por hacer", {"endodoncia": "pendiente"}, "Otro clic la quita.") }}
+                {{ pincel("endodoncia", "hecha", "Endodoncia hecha", {"endodoncia": "hecha"}, "Otro clic la quita.") }}
+                {{ pincel("perno", "perno", "Perno", {"perno": true}, "Otro clic lo quita.") }}
               </div>
 
               <div class="kd-pincel-grupo">
                 <span class="kd-pincel-titulo">Pieza completa</span>
-                <div class="kd-paleta">
-                  {% for clave in ["sano", "ausente", "corona_buena", "corona_mala", "remanente_radicular"] %}
-                    {% set info = estados_pieza[clave] %}
-                    <button class="kd-pincel" type="button" data-estado="{{ clave }}" data-nivel="pieza"
-                            title="Pinta el diente entero al hacer clic en cualquier parte de él.">
-                      <span class="muestra" style="background:{{ info.color }}"></span>
-                      {{ info.corto }}
-                    </button>
-                  {% endfor %}
-                </div>
-              </div>
-
-              <div class="kd-pincel-grupo">
-                <span class="kd-pincel-titulo">Perno</span>
-                <div class="kd-paleta">
-                  <button class="kd-pincel" type="button" data-estado="perno" data-nivel="perno"
-                          title="Independiente de la corona: una pieza puede tener perno sin corona, o corona sin perno. Clic en la pieza para alternar.">
-                    <span class="muestra kd-muestra-perno"></span>
-                    Alternar perno
-                  </button>
-                </div>
+                {% for clave in ["corona_buena", "corona_mala", "implante", "remanente_radicular", "ausente", "sano"] %}
+                  {{ pincel("pieza", clave, estados_pieza[clave].corto, {"estado": clave}, "Marca el diente entero.") }}
+                {% endfor %}
               </div>
             </div>
 
             <p class="kd-pista mb-2">
-              Elige un pincel y haz clic sobre el diagrama — cada cambio se guarda solo.
-              Al pasar el mouse sobre un sector verás de qué cara se trata.
+              Con «Ver diente», haz clic en una pieza: debajo del dibujo se abren sus fotos, tratamientos y cambios. Para marcar, elige antes qué vas a marcar.
+              Azul es lo que ya está hecho y rojo lo que falta tratar. Cada cambio se guarda solo.
             </p>
 
             <!-- El JS lee estos data-* y dibuja el SVG dentro del contenedor -->
             <div class="kd-odontograma"
                  id="odontograma"
                  data-paciente-id="{{ paciente.id }}"
-                 data-tipo-paciente="{{ paciente.tipo_paciente or 'adulto' }}"
+                 data-filas='{{ filas_dentales | tojson }}'
                  data-estados='{{ odontograma | tojson }}'
                  data-caras='{{ odontograma_caras | tojson }}'
                  data-colores='{{ colores_odontograma | tojson }}'
                  data-nombres-cara='{{ caras_pieza | tojson }}'
                  data-ortodoncia='{{ ortodoncia | tojson }}'
                  data-estados-orto='{{ estados_ortodoncia | tojson }}'></div>
+
+            {% if paciente.tipo_paciente == 'mixta' %}
+              <p class="kd-pista mt-2 mb-0">
+                {% if paciente.permanentes is none %}Los dientes que ya cambiaron están estimados por la edad: revísalos.{% endif %}
+                Con «Cambiar diente», un clic pone el permanente o devuelve el de leche. Si el de leche se cayó y el
+                permanente todavía no sale, márcalo como «Ausente». Las piezas punteadas todavía no salen.
+              </p>
+            {% endif %}
+
+            <div class="kd-panel-diente" id="panel-diente" aria-live="polite">
+              <p class="kd-pista mb-0">Haz clic en un diente para ver su estado, sus tratamientos y sus cambios.</p>
+            </div>
 
             <!-- Aparato ortodóntico: fijo (línea recta entre 2 piezas) o removible
                  (zigzag sobre toda la arcada), según la norma del odontograma clínico. -->
@@ -335,17 +337,18 @@
           {% if plan_tratamiento %}
             <div class="table-responsive">
               <table class="table table-sm align-middle mb-0">
-                <thead><tr><th>Pieza</th><th>Hallazgo</th><th></th></tr></thead>
+                <thead><tr><th>Pieza</th><th>Hallazgo</th><th>Tratamiento sugerido</th><th></th></tr></thead>
                 <tbody>
                   {% for h in plan_tratamiento %}
                     <tr>
                       <td class="dato small">{{ h.pieza }}</td>
-                      <td class="small">{{ colores_odontograma[h.estado].etiqueta }}</td>
+                      <td class="small">{{ h.texto }}</td>
+                      <td class="small">{{ h.sugerido }}{% if h.precio is not none %} · S/ {{ "%.2f" | format(h.precio) }}{% endif %}</td>
                       <td class="text-end">
-                        <button class="btn btn-outline-secondary btn-sm"
-                                onclick="vincularAPresupuesto('{{ h.pieza }}', '{{ colores_odontograma[h.estado].etiqueta }} pieza {{ h.pieza }}')">
-                          Vincular a presupuesto
-                        </button>
+                        {% if ve_cuenta %}<button class="btn btn-outline-secondary btn-sm" type="button"
+                                onclick='vincularAPresupuesto({{ h.pieza }}, {{ h.sugerido | tojson }}, {{ h.precio | tojson }})'>
+                          Pasar al presupuesto
+                        </button>{% endif %}
                       </td>
                     </tr>
                   {% endfor %}
@@ -355,14 +358,14 @@
           {% else %}
             <div class="kd-vacio py-4">
               <strong>Sin hallazgos pendientes</strong>
-              Todas las piezas están marcadas como sanas en el odontograma.
+              No hay nada por tratar en el odontograma.
             </div>
           {% endif %}
         </div>
       </div>
 
       <!-- ================= PERIODONTOGRAMA ================= -->
-      <div class="tab-pane fade" id="tab-periodontograma" role="tabpanel">
+      <div class="tab-pane fade" id="tab-periodontograma" role="tabpanel" aria-labelledby="boton-periodontograma">
         <div class="card">
           <div class="card-header d-flex justify-content-between align-items-center">
             <span>Periodontograma <span class="text-muted fw-normal small">· {{ periodontogramas | length }} examen(es)</span></span>
@@ -373,20 +376,21 @@
           {% if periodontogramas %}
             <div class="table-responsive">
               <table class="table table-hover align-middle mb-0">
-                <thead><tr><th>Fecha</th><th>%IP (placa)</th><th>%SAS (sangrado)</th><th>Supuración</th><th></th></tr></thead>
+                <thead><tr><th>Fecha</th><th>Medidos</th><th>Placa</th><th>Sangrado</th><th>Bolsas</th><th></th></tr></thead>
                 <tbody>
                   {% for p in periodontogramas %}
                     <tr>
                       <td class="dato small">{{ p.fecha | fecha }}</td>
+                      <td class="dato small">{{ p.medidos }} de {{ p.sitios }}</td>
                       <td class="dato small">{{ p.indice_placa }}%</td>
                       <td class="dato small">{{ p.indice_sangrado }}%</td>
-                      <td class="dato small">{{ p.sitios_supuracion }} sitio(s)</td>
+                      <td class="small">{% if p.con_bolsa %}{{ p.bolsas_medias + p.bolsas_profundas }} en {{ 'el diente' if p.con_bolsa | length == 1 else 'los dientes' }} {{ p.con_bolsa | join(', ') }}{% else %}Ninguna{% endif %}</td>
                       <td class="text-end">
                         <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('periodontograma.ver', periodontograma_id=p.id) }}">Ver</a>
-                        <form class="d-inline" method="post" action="{{ url_for('periodontograma.eliminar', periodontograma_id=p.id) }}"
+                        {% if es_titular %}<form class="d-inline" method="post" action="{{ url_for('periodontograma.eliminar', periodontograma_id=p.id) }}"
                               onsubmit="return confirm('¿Eliminar este periodontograma?')">
-                          <button class="btn btn-link btn-sm text-decoration-none p-0 text-muted ms-2" style="font-size:.72rem" type="submit">Eliminar</button>
-                        </form>
+                          <button class="kd-enlace peligro ms-2" type="submit">Eliminar</button>
+                        </form>{% endif %}
                       </td>
                     </tr>
                   {% endfor %}
@@ -402,44 +406,53 @@
         </div>
       </div>
 
+      {% if ve_cuenta %}
       <!-- ================= ESTADO DE CUENTA (presupuesto y pagos) ================= -->
-      <div class="tab-pane fade" id="tab-presupuesto" role="tabpanel">
+      <div class="tab-pane fade" id="tab-presupuesto" role="tabpanel" aria-labelledby="boton-presupuesto">
         <div class="card">
           <div class="card-header d-flex justify-content-between align-items-center">
-            <span>Presupuesto y pagos</span>
-            <div class="d-flex gap-2">
+            <span>Cuenta del paciente</span>
+            <div class="d-flex flex-wrap gap-2 justify-content-end">
               <button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalPago">
                 Registrar pago
               </button>
-              <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalTratamiento">
+              <button class="btn btn-primary btn-sm" type="button" data-tratamiento-nuevo>
                 Agregar tratamiento
               </button>
             </div>
           </div>
-          <div class="card-body py-2">
-            <div class="row text-center g-2">
-              <div class="col-4">
-                <div class="small text-muted">Presupuestado</div>
-                <div class="dato fw-semibold">S/ {{ '%.2f' | format(total_presupuestado) }}</div>
-              </div>
-              <div class="col-4">
-                <div class="small text-muted">Pagado</div>
-                <div class="dato fw-semibold" style="color:var(--kd-verde)">S/ {{ '%.2f' | format(total_pagado) }}</div>
-              </div>
-              <div class="col-4">
-                <div class="small text-muted">Saldo pendiente</div>
-                <div class="dato fw-semibold" style="color:{{ 'var(--kd-lesion)' if saldo_pendiente > 0 else 'var(--kd-verde)' }}">
-                  S/ {{ '%.2f' | format(saldo_pendiente) }}
-                </div>
-              </div>
+          <dl class="kd-importes">
+            <div><dt>Presupuestado</dt><dd>S/ {{ '%.2f' | format(total_presupuestado) }}</dd></div>
+            <div><dt>Pagado</dt><dd>S/ {{ '%.2f' | format(total_pagado) }}</dd></div>
+            <div><dt>{{ 'Saldo a favor' if saldo_pendiente < 0 else 'Falta pagar' }}</dt>
+              <dd class="{{ 'kd-debe' if saldo_pendiente > 0 }}">S/ {{ '%.2f' | format(saldo_pendiente | abs) }}</dd></div>
+            {% if cuenta.rebaja %}<div><dt>Rebajas</dt><dd>S/ {{ '%.2f' | format(cuenta.rebaja) }}</dd></div>{% endif %}
+            {% if cuenta.vigentes %}
+              <div class="flex-grow-1" style="max-width:260px"><dt>Avance</dt>
+                <dd>{{ cuenta.avance }} % <small>{{ cuenta.hechos }} de {{ cuenta.vigentes | length }} terminados</small></dd>
+                <progress class="kd-avance" max="100" value="{{ cuenta.avance }}" aria-label="Avance del tratamiento"></progress></div>
+            {% endif %}
+          </dl>
+          {% if cuenta.vigentes %}
+            <div class="kd-enviar">
+              <a class="btn btn-outline-secondary btn-sm" target="_blank" href="{{ url_for('finanzas.presupuesto_pdf', paciente_id=paciente.id) }}">Imprimir presupuesto</a>
+              {% if paciente.no_contactar %}
+                <span class="small text-muted">Pidió que no le escriban por WhatsApp.</span>
+              {% else %}
+                <button class="btn btn-outline-secondary btn-sm" type="button" data-enviar-whatsapp="{{ url_for('finanzas.presupuesto_whatsapp', paciente_id=paciente.id) }}"
+                        data-celular="{{ 'si' if celular_valido }}">Mandar por WhatsApp</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" data-copiar="{{ mensaje_presupuesto }}">Copiar mensaje</button>
+                <span class="small text-muted">{% if celular_valido %}Se abre WhatsApp Web con el resumen escrito para {{ paciente.telefono }}. Si usas la aplicación, copia el mensaje y pégalo en el chat. {% else %}Te pedirá el celular. {% endif %}Para mandar también el PDF,
+                  <a href="{{ url_for('finanzas.presupuesto_pdf', paciente_id=paciente.id, descargar=1) }}">descárgalo</a> y adjúntalo en el chat.</span>
+              {% endif %}
             </div>
-          </div>
+          {% endif %}
 
           {% if tratamientos %}
             <div class="table-responsive border-top">
               <table class="table table-sm align-middle mb-0">
                 <thead>
-                  <tr><th>Tratamiento</th><th>Profesional</th><th>Costo</th><th>Estado</th><th></th></tr>
+                  <tr><th>Tratamiento</th><th>Profesional</th><th>Precio final</th><th>Estado</th><th></th></tr>
                 </thead>
                 <tbody>
                   {% for t in tratamientos %}
@@ -449,7 +462,8 @@
                         <div class="text-muted" style="font-size:.7rem">{{ t.fecha | fecha }}</div>
                       </td>
                       <td class="small">{{ (profesionales | selectattr('id', 'equalto', t.profesional_id) | first).nombre if t.profesional_id else '—' }}</td>
-                      <td class="dato small">S/ {{ '%.2f' | format(t.costo) }}</td>
+                      <td class="dato small">S/ {{ '%.2f' | format(t.costo) }}
+                        {% if t.rebaja %}<div class="text-muted" style="font-size:.74rem"><s>S/ {{ '%.2f' | format(t.precio) }}</s>, rebaja S/ {{ '%.2f' | format(t.rebaja) }}</div>{% endif %}</td>
                       <td>
                         <form method="post" action="{{ url_for('finanzas.cambiar_estado_tratamiento', tratamiento_id=t.id) }}">
                           <select class="form-select form-select-sm" name="estado" onchange="this.form.requestSubmit()" style="font-size:.72rem">
@@ -459,10 +473,13 @@
                           </select>
                         </form>
                       </td>
-                      <td class="text-end">
-                        <form method="post" action="{{ url_for('finanzas.eliminar_tratamiento', tratamiento_id=t.id) }}"
+                      <td class="text-end text-nowrap">
+                        <button class="kd-enlace me-2" type="button" data-tratamiento-editar="{{ url_for('finanzas.editar_tratamiento', tratamiento_id=t.id) }}"
+                                data-descripcion="{{ t.descripcion }}" data-precio="{{ '%.2f' | format(t.precio) }}" data-rebaja="{{ '%.2f' | format(t.rebaja) if t.rebaja }}"
+                                data-estado="{{ t.estado }}" data-profesional="{{ t.profesional_id or '' }}" data-pieza="{{ t.pieza or '' }}">Editar o rebajar</button>
+                        <form class="d-inline" method="post" action="{{ url_for('finanzas.eliminar_tratamiento', tratamiento_id=t.id) }}"
                               onsubmit="return confirm('¿Eliminar este tratamiento del presupuesto?')">
-                          <button class="btn btn-link btn-sm text-decoration-none p-0 text-muted" style="font-size:.72rem" type="submit">Eliminar</button>
+                          <button class="kd-enlace peligro" type="submit">Eliminar</button>
                         </form>
                       </td>
                     </tr>
@@ -475,18 +492,29 @@
           {% if pagos %}
             <div class="table-responsive border-top">
               <table class="table table-sm align-middle mb-0">
-                <thead><tr><th>Pago</th><th>Método</th><th>Fecha</th><th></th></tr></thead>
+                <thead><tr><th>Recibo</th><th>Pago</th><th>Método</th><th>Fecha</th><th></th></tr></thead>
                 <tbody>
                   {% for p in pagos %}
-                    <tr>
-                      <td class="dato small">S/ {{ '%.2f' | format(p.monto) }}</td>
+                    <tr class="{{ 'kd-anulado' if p.anulado }}">
+                      <td class="dato small"><a href="{{ url_for('finanzas.recibo', pago_id=p.id) }}" target="_blank">{{ '%06d' % (p.numero or p.id) }}</a></td>
+                      <td class="dato small kd-monto">S/ {{ '%.2f' | format(p.monto) }}</td>
                       <td class="small">{{ metodos_pago.get(p.metodo, p.metodo) }}</td>
                       <td class="small text-muted">{{ p.fecha | fecha }}</td>
-                      <td class="text-end">
-                        <form method="post" action="{{ url_for('finanzas.eliminar_pago', pago_id=p.id) }}"
-                              onsubmit="return confirm('¿Eliminar este pago?')">
-                          <button class="btn btn-link btn-sm text-decoration-none p-0 text-muted" style="font-size:.72rem" type="submit">Eliminar</button>
-                        </form>
+                      <td class="text-end small">
+                        {% if p.anulado %}Anulado: {{ p.motivo_anulacion }}
+                        {% else %}
+                          <div class="kd-acciones-recibo">
+                          {% if not paciente.no_contactar %}
+                            <button class="btn btn-outline-secondary btn-sm" type="button" data-enviar-whatsapp="{{ url_for('finanzas.recibo_whatsapp', pago_id=p.id) }}"
+                                    data-celular="{{ 'si' if celular_valido }}">Mandar por WhatsApp</button>
+                          {% endif %}
+                          <button class="kd-enlace" type="button" data-copiar="{{ p.mensaje }}">Copiar mensaje</button>
+                          <a class="kd-enlace" href="{{ url_for('finanzas.recibo', pago_id=p.id, descargar=1) }}">Descargar PDF</a>
+                          <form method="post" action="{{ url_for('finanzas.anular_pago', pago_id=p.id) }}" data-pedir-motivo="¿Por qué se anula este pago?">
+                            <input type="hidden" name="motivo"><button class="kd-enlace peligro" type="submit">Anular</button>
+                          </form>
+                          </div>
+                        {% endif %}
                       </td>
                     </tr>
                   {% endfor %}
@@ -504,11 +532,14 @@
         </div>
       </div>
 
+      {% endif %}
+
+      {% if ve_recetas %}
       <!-- ================= RECETAS MÉDICAS ================= -->
-      <div class="tab-pane fade" id="tab-recetas" role="tabpanel">
+      <div class="tab-pane fade" id="tab-recetas" role="tabpanel" aria-labelledby="boton-recetas">
         <div class="card">
           <div class="card-header d-flex justify-content-between align-items-center">
-            <span>Recetas médicas</span>
+            <span>Recetas</span>
             <a class="btn btn-primary btn-sm" href="{{ url_for('recetas.nueva', paciente_id=paciente.id) }}">
               Nueva receta
             </a>
@@ -539,8 +570,10 @@
         </div>
       </div>
 
+      {% endif %}
+
       <!-- ================= CONSENTIMIENTOS ================= -->
-      <div class="tab-pane fade" id="tab-consentimientos" role="tabpanel">
+      <div class="tab-pane fade" id="tab-consentimientos" role="tabpanel" aria-labelledby="boton-consentimientos">
         <div class="card">
           <div class="card-header d-flex justify-content-between align-items-center">
             <span>Consentimientos firmados</span>
@@ -557,11 +590,11 @@
                     <div class="dato small text-muted">{{ c.firmado_en | fecha_hora }}</div>
                   </div>
                   <div class="d-flex align-items-center gap-2">
-                    <a class="btn btn-outline-secondary btn-sm" href="{{ c.firma_url }}" target="_blank">Ver firma</a>
-                    <form method="post" action="{{ url_for('consentimientos.eliminar', consentimiento_id=c.id) }}"
+                    <a class="btn btn-outline-secondary btn-sm" href="{{ c.firma_url | url_privada }}" target="_blank">Ver firma</a>
+                    {% if es_titular %}<form method="post" action="{{ url_for('consentimientos.eliminar', consentimiento_id=c.id) }}"
                           onsubmit="return confirm('¿Eliminar este consentimiento?')">
-                      <button class="btn btn-link btn-sm text-decoration-none p-0 text-muted" style="font-size:.72rem" type="submit">Eliminar</button>
-                    </form>
+                      <button class="kd-enlace peligro" type="submit">Eliminar</button>
+                    </form>{% endif %}
                   </div>
                 </div>
               {% endfor %}
@@ -576,7 +609,7 @@
       </div>
 
       <!-- ================= LABORATORIO ================= -->
-      <div class="tab-pane fade" id="tab-laboratorio" role="tabpanel">
+      <div class="tab-pane fade" id="tab-laboratorio" role="tabpanel" aria-labelledby="boton-laboratorio">
         <div class="card">
           <div class="card-header d-flex justify-content-between align-items-center">
             <span>Laboratorio dental</span>
@@ -595,7 +628,7 @@
                     </div>
                     <form method="post" action="{{ url_for('laboratorio.eliminar', trabajo_id=l.id) }}"
                           onsubmit="return confirm('¿Eliminar este registro?')">
-                      <button class="btn btn-link btn-sm text-decoration-none p-0 text-muted" style="font-size:.72rem" type="submit">Eliminar</button>
+                      <button class="kd-enlace peligro" type="submit">Eliminar</button>
                     </form>
                   </div>
                   <form method="post" action="{{ url_for('laboratorio.cambiar_estado', trabajo_id=l.id) }}" class="mt-1">
@@ -618,9 +651,24 @@
       </div>
 
       <!-- ================= CITAS ================= -->
-      <div class="tab-pane fade" id="tab-citas" role="tabpanel">
+      <div class="tab-pane fade" id="tab-citas" role="tabpanel" aria-labelledby="boton-citas">
         <div class="card">
-          <div class="card-header">Citas</div>
+          <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+            <span>Citas y controles</span>
+            {% if 'seguimiento' in modulos_visibles %}
+              <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#modalControl">Programar control</button>
+            {% endif %}
+          </div>
+          {% for c in controles %}
+            <div class="kd-gasto">
+              <div><strong>Control: {{ c.motivo }}</strong><div class="small text-muted">{{ c.fecha | fecha }}</div></div>
+              {% if 'seguimiento' in modulos_visibles %}
+                <form method="post" action="{{ url_for('seguimiento.control_hecho', control_id=c.id) }}">
+                  <input type="hidden" name="volver" value="ficha"><button class="btn btn-outline-secondary btn-sm" type="submit">Hecho</button>
+                </form>
+              {% endif %}
+            </div>
+          {% endfor %}
           {% if citas %}
             <div class="list-group list-group-flush">
               {% for c in citas %}
@@ -630,9 +678,9 @@
                       <div class="dato small">{{ c.fecha_hora | fecha_hora }}</div>
                       <div class="small text-muted">{{ c.motivo or 'Sin motivo' }}</div>
                     </div>
-                    <span class="kd-estado estado-{{ c.estado }}">{{ c.estado }}</span>
+                    <span class="kd-estado estado-{{ c.estado }}">{{ estados_cita[c.estado].etiqueta }}</span>
                   </div>
-                  {% if c.estado == 'pendiente' %}
+                  {% if c.estado in ('pendiente', 'confirmada', 'en_atencion') %}
                     <div class="d-flex gap-1 mt-2">
                       <form method="post" action="{{ url_for('citas.cambiar_estado', cita_id=c.id) }}">
                         <input type="hidden" name="estado" value="completada">
@@ -657,29 +705,50 @@
       </div>
 
     </div>
-  </div>
-</div>
 
 <!-- ================= MODAL: NUEVO TRATAMIENTO ================= -->
 <div class="modal fade" id="modalTratamiento" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <form class="modal-content" method="post" action="{{ url_for('finanzas.nuevo_tratamiento', paciente_id=paciente.id) }}">
+    <form class="modal-content" id="formTratamiento" method="post" action="{{ url_for('finanzas.nuevo_tratamiento', paciente_id=paciente.id) }}">
       <div class="modal-header">
-        <h5 class="modal-title">Agregar tratamiento · {{ paciente.nombre }}</h5>
+        <h5 class="modal-title" id="tituloTratamiento">Agregar tratamiento</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
       <div class="modal-body">
         <div class="row g-3">
+          {% if catalogo %}
+          <div class="col-12">
+            <label class="form-label" for="catalogo_tratamiento">Elegir del catálogo</label>
+            <select class="form-select" id="catalogo_tratamiento">
+              <option value="">Escribirlo a mano</option>
+              {% for clave, precios in catalogo.items() %}
+                <optgroup label="{{ categorias_precio[clave] }}">
+                  {% for p in precios %}<option value="{{ p.nombre }}" data-precio="{{ '%.2f' | format(p.precio) }}">{{ p.nombre }}: S/ {{ '%.2f' | format(p.precio) }}</option>{% endfor %}
+                </optgroup>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
           <div class="col-12">
             <label class="form-label" for="descripcion_tratamiento">Descripción</label>
-            <input class="form-control" id="descripcion_tratamiento" name="descripcion" required
+            <input class="form-control" id="descripcion_tratamiento" name="descripcion" required maxlength="200"
                    placeholder="Obturación pieza 36">
           </div>
           <div class="col-md-6">
-            <label class="form-label" for="costo_tratamiento">Costo (S/)</label>
-            <input class="form-control dato" type="number" step="0.01" min="0" id="costo_tratamiento"
-                   name="costo" required placeholder="150.00">
+            <label class="form-label" for="precio_tratamiento">Precio (S/)</label>
+            <input class="form-control dato" type="number" step="0.01" min="0" id="precio_tratamiento"
+                   name="precio" required placeholder="150.00">
           </div>
+          <div class="col-md-6">
+            <label class="form-label" for="rebaja_tratamiento">Rebaja (opcional)</label>
+            <div class="input-group">
+              <input class="form-control dato" type="number" step="0.01" min="0" id="rebaja_tratamiento" name="rebaja" placeholder="0">
+              <select class="form-select" name="rebaja_tipo" aria-label="Tipo de rebaja" style="max-width:76px">
+                <option value="soles">S/</option><option value="porcentaje">%</option>
+              </select>
+            </div>
+          </div>
+          <div class="col-12"><p class="kd-precio-final">Precio final: <output id="final_tratamiento" for="precio_tratamiento rebaja_tratamiento">S/ 0.00</output></p></div>
           <div class="col-md-6">
             <label class="form-label" for="estado_tratamiento">Estado</label>
             <select class="form-select" id="estado_tratamiento" name="estado">
@@ -711,6 +780,53 @@
     </form>
   </div>
 </div>
+
+<!-- ================= MODAL: CELULAR PARA WHATSAPP ================= -->
+<div class="modal fade" id="modalCelular" tabindex="-1" aria-labelledby="tituloCelular" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <form class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" id="tituloCelular">Celular del paciente</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label" for="celular_whatsapp">Celular con WhatsApp</label>
+        <input class="form-control" id="celular_whatsapp" name="telefono" type="tel" inputmode="tel" maxlength="20" placeholder="987 654 321" required>
+        <p class="form-text mb-0">Queda guardado en su ficha. El 51 de Perú se agrega solo.</p>
+        <p class="kd-debe small mb-0 mt-2" role="alert"></p>
+      </div>
+      <div class="modal-footer"><button class="btn btn-primary btn-sm" type="submit">Guardar y abrir WhatsApp</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- ================= MODAL: PROGRAMAR CONTROL ================= -->
+{% if 'seguimiento' in modulos_visibles %}
+<div class="modal fade" id="modalControl" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" action="{{ url_for('seguimiento.nuevo_control', paciente_id=paciente.id) }}">
+      <div class="modal-header">
+        <h5 class="modal-title">Programar control · {{ paciente.nombre }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-5">
+          <label class="form-label" for="fecha_control">Fecha</label>
+          <input class="form-control" type="date" id="fecha_control" name="fecha" min="{{ hoy | input_fecha }}" required>
+        </div>
+        <div class="col-md-7">
+          <label class="form-label" for="motivo_control">Motivo</label>
+          <input class="form-control" id="motivo_control" name="motivo" maxlength="120" required placeholder="Ej. Revisión de 6 meses">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary btn-sm" type="submit">Programar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
 
 <!-- ================= MODAL: NUEVO PAGO ================= -->
 <div class="modal fade" id="modalPago" tabindex="-1" aria-hidden="true">
@@ -797,13 +913,43 @@
   </div>
 </div>
 
+<!-- ================= MODAL: ANTES Y DESPUÉS ================= -->
+<div class="modal fade" id="modalComparar" tabindex="-1" aria-labelledby="tituloComparar" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-fullscreen-md-down">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="tituloComparar"></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="btn-group btn-group-sm mb-3" role="group" aria-label="Qué comparar" data-comparar-que hidden>
+          <button class="btn btn-outline-secondary" type="button" data-que="dibujos">Dibujos</button>
+          <button class="btn btn-outline-secondary" type="button" data-que="fotos">Fotos</button>
+        </div>
+        <div class="kd-comparar">
+        {% for lado in ["Antes", "Después"] %}
+          <figure>
+            <figcaption><label for="comparar-{{ loop.index0 }}">{{ lado }}</label>
+              <select class="form-select form-select-sm" id="comparar-{{ loop.index0 }}"></select></figcaption>
+            <div class="lamina"></div>
+            <p class="detalle"></p>
+          </figure>
+        {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ================= MODAL: NUEVA ENTRADA DE HISTORIAL ================= -->
 <div class="modal fade" id="modalHistorial" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
-    <form class="modal-content" method="post" enctype="multipart/form-data"
-          action="{{ url_for('historial.nueva', paciente_id=paciente.id) }}">
+    <form class="modal-content" id="formHistorial" method="post" enctype="multipart/form-data"
+          action="{{ url_for('historial.nueva', paciente_id=paciente.id) }}"
+          data-nueva="{{ url_for('historial.nueva', paciente_id=paciente.id) }}" data-hoy="{{ hoy | input_fecha }}">
+      <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
       <div class="modal-header">
-        <h5 class="modal-title">Nueva entrada · {{ paciente.nombre }}</h5>
+        <h5 class="modal-title"><span id="tituloHistorial">Nueva evolución</span> · {{ paciente.nombre }}</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
 
@@ -834,13 +980,17 @@
             <input class="form-control" type="file" id="imagenes" name="imagenes"
                    multiple accept="image/png,image/jpeg,image/webp">
             <div class="form-text">JPG, PNG o WEBP · hasta 8 MB por archivo · puedes elegir varias.</div>
+            <select class="form-select mt-2" name="pieza" aria-label="Diente que muestran las imágenes nuevas">
+              <option value="">Las imágenes son de toda la boca</option>
+              {{ opciones_pieza(none) }}
+            </select>
           </div>
         </div>
       </div>
 
       <div class="modal-footer">
         <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-dismiss="modal">Cancelar</button>
-        <button class="btn btn-primary btn-sm" type="submit">Guardar entrada</button>
+        <button class="btn btn-primary btn-sm" type="submit">Guardar evolución</button>
       </div>
     </form>
   </div>
@@ -848,9 +998,44 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/dientes.js') }}"></script>
 <script src="{{ url_for('static', filename='js/odontograma.js') }}"></script>
 <script>
   const PACIENTE_ID_ACTUAL = {{ paciente.id }};
+
+  // Al guardar algo, la ficha se recarga: se vuelve a la misma sección.
+  (function () {
+    const clave = "kd-seccion-" + PACIENTE_ID_ACTUAL;
+    const botones = document.querySelectorAll(".kd-tabs-paciente .nav-link");
+    botones.forEach(b => b.addEventListener("shown.bs.tab", () => {
+      try { sessionStorage.setItem(clave, b.id); } catch (e) { /* sin almacenamiento */ }
+      b.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }));
+    let guardado = null;
+    try { guardado = sessionStorage.getItem(clave); } catch (e) { /* sin almacenamiento */ }
+    const boton = [...botones].find(b => b.id === guardado);
+    if (boton) bootstrap.Tab.getOrCreateInstance(boton).show();
+  })();
+
+  // El mismo formulario sirve para crear y para corregir una evolución.
+  (function () {
+    const form = document.getElementById("formHistorial");
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById("modalHistorial"));
+    function abrir(titulo, destino, datos) {
+      form.reset();
+      form.action = destino;
+      document.getElementById("tituloHistorial").textContent = titulo;
+      form.fecha.value = datos.fecha || form.dataset.hoy;
+      form.diagnostico.value = datos.diagnostico || "";
+      form.tratamiento.value = datos.tratamiento || "";
+      form.notas.value = datos.notas || "";
+      modal.show();
+    }
+    document.querySelectorAll("[data-nueva-entrada]").forEach(b =>
+      b.addEventListener("click", () => abrir("Nueva evolución", form.dataset.nueva, {})));
+    document.querySelectorAll("[data-editar-entrada]").forEach(b =>
+      b.addEventListener("click", () => abrir("Corregir evolución", b.dataset.editarEntrada, b.dataset)));
+  })();
 
   function guardarVersionOdontograma(tipo) {
     const etiqueta = tipo === 'inicial' ? 'Inicial' : 'Alta';
@@ -860,11 +1045,104 @@
       .then(data => { if (data.ok) location.reload(); });
   }
 
-  function vincularAPresupuesto(pieza, descripcion) {
-    document.getElementById('descripcion_tratamiento').value = descripcion;
-    document.getElementById('pieza_tratamiento').value = pieza;
-    const modal = new bootstrap.Modal(document.getElementById('modalTratamiento'));
-    modal.show();
+  // De qué diente es cada imagen de la historia clínica.
+  document.querySelectorAll("[data-imagen]").forEach(s => s.addEventListener("change", async () => {
+    const r = await fetch(`/historial/imagen/${s.dataset.imagen}/pieza`, { method: "POST", body: new URLSearchParams({ pieza: s.value }) })
+      .catch(() => ({ ok: false }));
+    s.classList.toggle("is-valid", r.ok);
+    s.classList.toggle("is-invalid", !r.ok);
+  }));
+
+  function vincularAPresupuesto(pieza, descripcion, precio) {
+    abrirTratamiento(`Agregar tratamiento a la pieza ${pieza}`, null, { descripcion, pieza, precio });
   }
+
+  // El mismo formulario agrega una línea o la corrige, y calcula el precio final.
+  const formTratamiento = document.getElementById("formTratamiento");
+  const destinoNuevo = formTratamiento.action;
+  const catalogoTratamiento = document.getElementById("catalogo_tratamiento");
+
+  function calcularFinal() {
+    const precio = Number(formTratamiento.precio.value) || 0;
+    let rebaja = Number(formTratamiento.rebaja.value) || 0;
+    if (formTratamiento.rebaja_tipo.value === "porcentaje") rebaja = precio * rebaja / 100;
+    const sobra = rebaja > precio;
+    formTratamiento.rebaja.setCustomValidity(sobra ? "La rebaja no puede ser mayor que el precio." : "");
+    document.getElementById("final_tratamiento").textContent = sobra ? "revisa la rebaja" : "S/ " + (precio - rebaja).toFixed(2);
+  }
+
+  function abrirTratamiento(titulo, destino, d) {
+    formTratamiento.reset();
+    formTratamiento.action = destino || destinoNuevo;
+    document.getElementById("tituloTratamiento").textContent = titulo;
+    for (const campo of ["descripcion", "precio", "rebaja", "pieza"]) formTratamiento[campo].value = d[campo] || "";
+    formTratamiento.estado.value = d.estado || "pendiente";
+    formTratamiento.profesional_id.value = d.profesional || "";
+    calcularFinal();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("modalTratamiento")).show();
+  }
+
+  formTratamiento.addEventListener("input", calcularFinal);
+  if (catalogoTratamiento) catalogoTratamiento.addEventListener("change", () => {
+    const elegido = catalogoTratamiento.selectedOptions[0];
+    if (!elegido.value) return;
+    formTratamiento.descripcion.value = elegido.value;
+    formTratamiento.precio.value = elegido.dataset.precio;
+    calcularFinal();
+  });
+  document.querySelector("[data-tratamiento-nuevo]")?.addEventListener("click", () => abrirTratamiento("Agregar tratamiento", null, {}));
+  document.querySelectorAll("[data-tratamiento-editar]").forEach(b =>
+    b.addEventListener("click", () => abrirTratamiento("Editar tratamiento", b.dataset.tratamientoEditar, b.dataset)));
+
+  // Copia el mensaje tal cual, con sus íconos y saltos de línea.
+  document.querySelectorAll("[data-copiar]").forEach(b => b.addEventListener("click", async () => {
+    let listo = false;
+    try { await navigator.clipboard.writeText(b.dataset.copiar); listo = true; }
+    catch (e) {                      // sin permiso, o desde otra PC de la red sin https
+      const t = document.createElement("textarea");
+      t.value = b.dataset.copiar;
+      document.body.append(t);
+      t.select();
+      listo = document.execCommand("copy");
+      t.remove();
+    }
+    b.textContent = listo ? "Copiado" : "No se pudo copiar";
+    setTimeout(() => { b.textContent = "Copiar mensaje"; }, 2000);
+  }));
+
+  // WhatsApp: si falta el celular se pide aquí mismo y queda en la ficha.
+  (function () {
+    const botones = document.querySelectorAll("[data-enviar-whatsapp]");
+    if (!botones.length) return;
+    let boton = botones[0];            // el último que se pulsó: presupuesto o recibo
+    const caja = document.getElementById("modalCelular"), form = caja.querySelector("form");
+    const modal = bootstrap.Modal.getOrCreateInstance(caja);
+
+    async function abrirChat(datos) {
+      // La pestaña se abre antes de esperar al servidor: si no, el navegador la bloquea.
+      const pestana = window.open("", "_blank");
+      let r;
+      try {
+        r = await (await fetch(boton.dataset.enviarWhatsapp, { method: "POST", body: datos })).json();
+      } catch (e) { r = { error: "No se pudo conectar. Inténtalo otra vez." }; }
+      if (r.enlace) {
+        const url = enlaceWhatsapp(r.enlace);
+        if (pestana) { pestana.opener = null; pestana.location.href = url; } else location.href = url;
+      } else if (pestana) pestana.close();
+      return r.error;
+    }
+    botones.forEach(b => b.addEventListener("click", async () => {
+      boton = b;
+      if (!boton.dataset.celular) { modal.show(); return; }
+      const error = await abrirChat(new FormData());
+      if (error) alert(error);
+    }));
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const error = await abrirChat(new FormData(form));
+      form.querySelector("[role=alert]").textContent = error || "";
+      if (!error) location.reload();
+    });
+  })();
 </script>
 {% endblock %}

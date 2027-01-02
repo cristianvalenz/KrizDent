@@ -81,6 +81,14 @@
       </div>
 
       <div class="col-12">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="no_contactar" name="no_contactar" value="1"
+                 {% if paciente.no_contactar %}checked{% endif %}>
+          <label class="form-check-label" for="no_contactar">Pidió no recibir mensajes por WhatsApp</label>
+        </div>
+      </div>
+
+      <div class="col-12">
         <label class="form-label" for="direccion">Dirección</label>
         <input class="form-control" id="direccion" name="direccion"
                value="{{ paciente.direccion or '' }}">

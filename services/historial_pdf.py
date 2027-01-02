@@ -11,6 +11,10 @@ import io
 import os
 from datetime import date, datetime
 
+# Lo escrito en la ficha se trata como texto: sin esto, un «<» en una nota rompe
+# el PDF y una etiqueta <img> haría que el servidor abra la dirección que diga.
+from xml.sax.saxutils import escape
+
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -23,9 +27,12 @@ from reportlab.platypus import (BaseDocTemplate, Frame, HRFlowable,
 from services.auth import datos_clinica, logo_clinica
 from services.constantes import TIPOS_MORDIDA, TIPOS_PACIENTE
 from services.documentos import TIPOS_DOCUMENTO
+from services.fechas import ahora
 from services.filtros import edad as _texto_edad
 from services.filtros import fecha as _texto_fecha
+from services.dientes import filas
 from services.odontograma_pdf import dibujar_odontograma, leyenda_odontograma
+from services.periodonto import filas_de
 from services.periodontograma_pdf import (dibujar_periodontograma,
                                           indices_periodontograma,
                                           leyenda_periodontograma)
@@ -112,7 +119,7 @@ def _encabezado_pie(paciente):
         # Pie de página
         c.setFont("Helvetica", 7.5)
         c.setFillColor(GRIS)
-        generado = datetime.now().strftime("%d/%m/%Y %H:%M")
+        generado = ahora().strftime("%d/%m/%Y %H:%M")
         c.drawString(margen, margen - 18, f"Generado el {generado}  ·  Paciente: {paciente.get('nombre', '')}")
         c.drawRightString(ancho - margen, margen - 18, f"Página {c.getPageNumber()}")
         c.restoreState()
@@ -120,13 +127,14 @@ def _encabezado_pie(paciente):
 
 
 def _fila_dato(etiqueta, valor):
-    return [Paragraph(etiqueta, ESTILOS["etiqueta"]), Paragraph(valor or "—", ESTILOS["valor"])]
+    return [Paragraph(etiqueta, ESTILOS["etiqueta"]), Paragraph(escape(valor or "—"), ESTILOS["valor"])]
 
 
 def generar_historial_pdf(paciente: dict, entradas: list,
                           odontograma: dict | None = None,
                           odontograma_caras: dict | None = None,
-                          periodontograma: dict | None = None) -> bytes:
+                          periodontograma: dict | None = None,
+                          ficha: dict | None = None) -> bytes:
     """
     paciente: fila de "pacientes".
     entradas: filas de "historial" (con o sin historial_imagenes embebidas),
@@ -135,6 +143,7 @@ def generar_historial_pdf(paciente: dict, entradas: list,
               ficha web ({"11": {"estado":..., "perno":...}}, {"11": {"oclusal":...}}).
     periodontograma: la fila más reciente de "periodontogramas", o None si el
               paciente no tiene ninguno (entonces la sección no se imprime).
+    ficha: el resumen de services.ficha_medica (avisos, medicinas y fecha).
     Devuelve los bytes del PDF.
     """
     buffer = io.BytesIO()
@@ -150,14 +159,13 @@ def generar_historial_pdf(paciente: dict, entradas: list,
 
     story = []
     story.append(Paragraph("Historia clínica", ESTILOS["titulo"]))
-    story.append(Paragraph(paciente.get("nombre") or "", ParagraphStyle(
+    story.append(Paragraph(escape(paciente.get("nombre") or ""), ParagraphStyle(
         "nombre_paciente", fontName="Helvetica-Bold", fontSize=18, textColor=AZUL, spaceAfter=10)))
 
     # ---- Odontograma actual (arriba de todo) ---------------------------------
     story.append(Paragraph("Odontograma", ESTILOS["seccion"]))
     dibujo = dibujar_odontograma(
-        odontograma or {}, odontograma_caras or {},
-        paciente.get("tipo_paciente") or "adulto",
+        odontograma or {}, odontograma_caras or {}, filas(paciente),
     )
     # Se escala al ancho útil de la página. OJO: Drawing.scale() solo
     # transforma el contenido — hay que agrandar width/height a mano o
@@ -201,9 +209,10 @@ def generar_historial_pdf(paciente: dict, entradas: list,
             ESTILOS["cuerpo_gris"]))
         story.append(Spacer(1, 4))
 
+        filas_p = filas_de(periodontograma.get("datos") or {}, paciente)
         carta = dibujar_periodontograma(
             periodontograma.get("datos") or {},
-            paciente.get("tipo_paciente") or "adulto",
+            filas_p,
         )
         # Mismo cuidado que con el odontograma: scale() no toca width/height y
         # Platypus seguiría reservando el tamaño original.
@@ -233,7 +242,7 @@ def generar_historial_pdf(paciente: dict, entradas: list,
         story.append(tabla_leyenda)
         story.append(Spacer(1, 6))
 
-        indices = indices_periodontograma(periodontograma)
+        indices = indices_periodontograma(periodontograma, filas_p)
         tabla_indices = Table(
             [[Paragraph(e, ESTILOS["etiqueta"]) for e, _ in indices],
              [Paragraph(v, ESTILOS["valor"]) for _, v in indices]],
@@ -273,19 +282,28 @@ def generar_historial_pdf(paciente: dict, entradas: list,
     story.append(tabla_datos)
     story.append(Spacer(1, 10))
 
-    # ---- Alergias: banner verde o rojo, igual que en la ficha web -----------
-    alergias = paciente.get("alergias")
-    color_banner = ROJO if alergias else VERDE
-    fondo_banner = colors.HexColor("#FBEAEA") if alergias else colors.HexColor("#E6F4EF")
-    texto_banner = f"Alergias: {alergias}" if alergias else "Alergias: Sin alergias"
-    tabla_alergia = Table([[Paragraph(texto_banner, ParagraphStyle(
-        "alergia", fontName="Helvetica-Bold", fontSize=9.5, textColor=color_banner))]],
-        colWidths=[doc.width])
+    # ---- Ficha médica: los mismos avisos que se ven antes de atender ---------
+    avisos, medicinas = (ficha or {}).get("avisos") or [], (ficha or {}).get("medicinas")
+    estado = (ficha or {}).get("estado", "falta")
+    color_banner = ROJO if avisos else (GRIS if estado in ("falta", "incompleta") else VERDE)
+    fondo_banner = colors.HexColor("#FBEAEA" if avisos else "#F4F7F8" if color_banner == GRIS else "#E6F4EF")
+    estilo = ParagraphStyle("medica", fontName="Helvetica", fontSize=9.5, leading=13)
+    fuerte = ParagraphStyle("medica_f", parent=estilo, fontName="Helvetica-Bold", textColor=color_banner)
+    lineas = [Paragraph("Ficha médica" if avisos else "Ficha médica sin llenar" if estado == "falta"
+                        else "Ficha médica incompleta" if estado == "incompleta" else "Ficha médica sin avisos", fuerte)]
+    lineas += [Paragraph("•  " + escape(a["titulo"]), estilo) for a in avisos]
+    if medicinas:
+        lineas.append(Paragraph("Toma: " + escape(", ".join(medicinas.split("\n")).replace("\r", "")), estilo))
+    if (ficha or {}).get("actualizado_en"):
+        lineas.append(Paragraph(f"Actualizada el {_fecha_iso_a_es(ficha['actualizado_en'])}", ESTILOS["cuerpo_gris"]))
+    tabla_alergia = Table([[x] for x in lineas], colWidths=[doc.width])
     tabla_alergia.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), fondo_banner),
         ("BOX", (0, 0), (-1, -1), 0.6, color_banner),
-        ("TOPPADDING", (0, 0), (-1, -1), 7),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("TOPPADDING", (0, 0), (-1, 0), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, -1), (-1, -1), 7),
         ("LEFTPADDING", (0, 0), (-1, -1), 10),
     ]))
     story.append(tabla_alergia)
@@ -299,11 +317,11 @@ def generar_historial_pdf(paciente: dict, entradas: list,
         for i, e in enumerate(entradas):
             story.append(Paragraph(_fecha_iso_a_es(e.get("fecha")), ESTILOS["fecha_evento"]))
             if e.get("diagnostico"):
-                story.append(Paragraph(f"<b>Diagnóstico:</b> {e['diagnostico']}", ESTILOS["cuerpo"]))
+                story.append(Paragraph(f"<b>Diagnóstico:</b> {escape(e['diagnostico'])}", ESTILOS["cuerpo"]))
             if e.get("tratamiento"):
-                story.append(Paragraph(f"<b>Tratamiento:</b> {e['tratamiento']}", ESTILOS["cuerpo"]))
+                story.append(Paragraph(f"<b>Tratamiento:</b> {escape(e['tratamiento'])}", ESTILOS["cuerpo"]))
             if e.get("notas"):
-                story.append(Paragraph(e["notas"], ESTILOS["cuerpo_gris"]))
+                story.append(Paragraph(escape(e["notas"]), ESTILOS["cuerpo_gris"]))
             imagenes = e.get("historial_imagenes") or []
             if imagenes:
                 story.append(Paragraph(

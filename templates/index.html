@@ -6,7 +6,6 @@
   <div>
     <p class="kd-eyebrow">{{ hoy | fecha }}</p>
     <h1>Panel del consultorio</h1>
-    <p class="subtitulo">Lo que hay que atender hoy, de un vistazo.</p>
   </div>
   <div class="d-flex gap-2">
     <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('pacientes.nuevo') }}">Nuevo paciente</a>
@@ -15,32 +14,12 @@
 </div>
 
 <!-- ---------- Cifras ---------- -->
-<div class="row g-3 mb-4">
-  <div class="col-6 col-lg-3">
-    <div class="card kd-cifra">
-      <div class="valor">{{ total_pacientes }}</div>
-      <div class="rotulo">Pacientes activos</div>
-    </div>
-  </div>
-  <div class="col-6 col-lg-3">
-    <div class="card kd-cifra acento-azul">
-      <div class="valor">{{ citas_hoy | length }}</div>
-      <div class="rotulo">Citas de hoy</div>
-    </div>
-  </div>
-  <div class="col-6 col-lg-3">
-    <div class="card kd-cifra acento-rojo">
-      <div class="valor">{{ pendientes_total }}</div>
-      <div class="rotulo">Pendientes por atender</div>
-    </div>
-  </div>
-  <div class="col-6 col-lg-3">
-    <div class="card kd-cifra acento-verde">
-      <div class="valor">{{ resumen_piezas.get('caries', 0) }}</div>
-      <div class="rotulo">Piezas con caries</div>
-    </div>
-  </div>
-</div>
+<dl class="kd-datos-clave cifras">
+  <div><dt>Citas de hoy</dt><dd>{{ citas_hoy | length }}</dd></div>
+  <div><dt>Citas pendientes</dt><dd>{{ pendientes_total }}</dd></div>
+  <div><dt>Pacientes activos</dt><dd>{{ total_pacientes }}</dd></div>
+  <div><dt>Piezas con caries</dt><dd>{{ piezas_con_caries }}</dd></div>
+</dl>
 
 {% if ventas %}
   <div class="row g-3 mb-4">
@@ -135,7 +114,7 @@
     <div class="card h-100">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span>Agenda de hoy</span>
-        <a class="small" href="{{ url_for('citas.lista') }}">Ver toda la agenda</a>
+        <a class="small" href="{{ url_for('citas.agenda') }}">Ver toda la agenda</a>
       </div>
       {% if citas_hoy %}
         <div class="table-responsive">
@@ -151,10 +130,11 @@
                   <a href="{{ url_for('pacientes.detalle', paciente_id=c.pacientes.id) }}">
                     {{ c.pacientes.nombre }}
                   </a>
+                  {% set m = medicos.get(c.paciente_id) %}{% if m %}{% include 'partials/_avisos_cita.html' %}{% endif %}
                 </td>
                 <td class="text-muted small">{{ c.motivo or '—' }}</td>
                 <td class="text-end">
-                  <span class="kd-estado estado-{{ c.estado }}">{{ c.estado }}</span>
+                  <span class="kd-estado estado-{{ c.estado }}">{{ estados_cita[c.estado].etiqueta }}</span>
                 </td>
               </tr>
             {% endfor %}
@@ -198,7 +178,7 @@
       {% endif %}
     </div>
 
-    <div class="card">
+    {% if ultimos_pacientes is not none %}<div class="card">
       <div class="card-header">Últimos pacientes registrados</div>
       <div class="list-group list-group-flush">
         {% for p in ultimos_pacientes %}
@@ -218,7 +198,7 @@
           </div>
         {% endfor %}
       </div>
-    </div>
+    </div>{% endif %}
   </div>
 </div>
 {% endblock %}

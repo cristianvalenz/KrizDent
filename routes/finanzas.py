@@ -1,9 +1,17 @@
 """Presupuestos (tratamientos con costo) y pagos por paciente."""
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import (Blueprint, Response, abort, flash, redirect, render_template,
+                   request, url_for)
 
+from services.caja import CERRADA, esta_cerrada
 from services.constantes import ESTADOS_TRATAMIENTO, METODOS_PAGO
+from services.dinero import leer_monto
+from services.fechas import hoy
+from services.presupuesto import mensaje_presupuesto, mensaje_recibo, resumen
+from services.presupuesto_pdf import generar_presupuesto_pdf
+from services.recibo_pdf import generar_recibo_pdf
 from services.auth import dele, ins, sel, upd
+from services.whatsapp import abrir_chat
 
 
 bp = Blueprint("finanzas", __name__)
@@ -39,7 +47,7 @@ def lista():
     if ids_tratamiento:
         pagos = (
             sel("pagos", "tratamiento_id, monto")
-            .in_("tratamiento_id", ids_tratamiento).execute().data or []
+            .eq("anulado", False).in_("tratamiento_id", ids_tratamiento).execute().data or []
         )
         for p in pagos:
             if p["tratamiento_id"]:
@@ -63,32 +71,88 @@ def lista():
     )
 
 
+def _linea():
+    """La línea de presupuesto escrita en el formulario, o None si no es válida."""
+    f = request.form
+    descripcion = (f.get("descripcion") or "").strip()[:200]
+    precio = leer_monto(f.get("precio"), permite_cero=True)
+    rebaja = leer_monto(f.get("rebaja") or "0", permite_cero=True)
+    if rebaja is not None and precio is not None and f.get("rebaja_tipo") == "porcentaje":
+        rebaja = round(precio * rebaja / 100, 2)
+    pieza = f.get("pieza", type=int)
+    if not descripcion or precio is None:
+        flash("El tratamiento necesita descripción y un precio válido.", "danger")
+    elif rebaja is None or rebaja > precio:
+        flash("La rebaja no puede ser mayor que el precio.", "danger")
+    elif f.get("pieza") and not (pieza and 11 <= pieza <= 85):
+        flash("La pieza va del 11 al 85.", "danger")
+    else:
+        return {"descripcion": descripcion, "precio_lista": precio, "costo": round(precio - rebaja, 2),
+                "profesional_id": f.get("profesional_id", type=int), "pieza": pieza,
+                "estado": f.get("estado") if f.get("estado") in ESTADOS_TRATAMIENTO else "pendiente"}
+    return None
+
+
 @bp.route("/pacientes/<int:paciente_id>/tratamientos", methods=["POST"])
 def nuevo_tratamiento(paciente_id):
-    descripcion = (request.form.get("descripcion") or "").strip()
-    try:
-        costo = float(request.form.get("costo") or 0)
-    except ValueError:
-        costo = -1
-
-    if not descripcion or costo < 0:
-        flash("El tratamiento necesita descripción y un costo válido.", "danger")
-        return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
-
-    profesional_id = request.form.get("profesional_id") or None
-    pieza = request.form.get("pieza") or None
-
-    ins("tratamientos", {
-        "paciente_id": paciente_id,
-        "descripcion": descripcion,
-        "costo": costo,
-        "estado": request.form.get("estado") or "pendiente",
-        "profesional_id": int(profesional_id) if profesional_id else None,
-        "pieza": int(pieza) if pieza else None,
-    }).execute()
-
-    flash("Tratamiento agregado al presupuesto.", "success")
+    datos = _linea()
+    if datos:
+        ins("tratamientos", {**datos, "paciente_id": paciente_id, "fecha": hoy().isoformat()}).execute()
+        flash("Tratamiento agregado al presupuesto.", "success")
     return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
+
+
+@bp.route("/tratamientos/<int:tratamiento_id>/editar", methods=["POST"])
+def editar_tratamiento(tratamiento_id):
+    """Corrige una línea o le aplica una rebaja. El catálogo no cambia."""
+    fila = sel("tratamientos", "paciente_id").eq("id", tratamiento_id).limit(1).execute().data
+    if not fila:
+        abort(404)
+    datos = _linea()
+    if datos:
+        upd("tratamientos", datos).eq("id", tratamiento_id).execute()
+        flash("Presupuesto actualizado.", "success")
+    return redirect(url_for("pacientes.detalle", paciente_id=fila[0]["paciente_id"]))
+
+
+def _presupuesto(paciente_id):
+    """El paciente y el resumen de su presupuesto."""
+    paciente = sel("pacientes", "*").eq("id", paciente_id).limit(1).execute().data
+    if not paciente:
+        abort(404)
+    return paciente[0], resumen(
+        sel("tratamientos", "*").eq("paciente_id", paciente_id).order("id").execute().data or [],
+        sel("pagos", "monto, anulado").eq("paciente_id", paciente_id).execute().data or [])
+
+
+@bp.route("/pacientes/<int:paciente_id>/presupuesto.pdf")
+def presupuesto_pdf(paciente_id):
+    paciente, datos = _presupuesto(paciente_id)
+    if not datos["vigentes"]:
+        flash("Agrega un tratamiento antes de imprimir el presupuesto.", "warning")
+        return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
+    modo = "attachment" if request.args.get("descargar") else "inline"
+    return Response(generar_presupuesto_pdf(paciente, datos), mimetype="application/pdf", headers={
+        "Content-Disposition": f'{modo}; filename="presupuesto-{paciente_id}.pdf"'})
+
+
+@bp.route("/pacientes/<int:paciente_id>/presupuesto/whatsapp", methods=["POST"])
+def presupuesto_whatsapp(paciente_id):
+    paciente, datos = _presupuesto(paciente_id)
+    if not datos["vigentes"]:
+        return {"error": "El presupuesto no tiene tratamientos."}, 409
+    return abrir_chat(paciente, mensaje_presupuesto(paciente, datos))
+
+
+@bp.route("/pagos/<int:pago_id>/whatsapp", methods=["POST"])
+def recibo_whatsapp(pago_id):
+    pago = sel("pagos", "*, tratamientos(descripcion)").eq("id", pago_id).limit(1).execute().data
+    if not pago:
+        abort(404)
+    if pago[0]["anulado"]:
+        return {"error": "Este pago está anulado."}, 409
+    paciente, datos = _presupuesto(pago[0]["paciente_id"])
+    return abrir_chat(paciente, mensaje_recibo(paciente, pago[0], datos["saldo"]))
 
 
 @bp.route("/tratamientos/<int:tratamiento_id>/estado", methods=["POST"])
@@ -115,13 +179,13 @@ def eliminar_tratamiento(tratamiento_id):
 
 @bp.route("/pacientes/<int:paciente_id>/pagos", methods=["POST"])
 def nuevo_pago(paciente_id):
-    try:
-        monto = float(request.form.get("monto") or 0)
-    except ValueError:
-        monto = -1
+    monto = leer_monto(request.form.get("monto"))
 
-    if monto <= 0:
+    if monto is None:
         flash("El monto del pago tiene que ser mayor a cero.", "danger")
+        return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
+    if esta_cerrada(hoy().isoformat()):
+        flash(CERRADA, "warning")
         return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
 
     tratamiento_id = request.form.get("tratamiento_id") or None
@@ -130,6 +194,7 @@ def nuevo_pago(paciente_id):
         "paciente_id": paciente_id,
         "tratamiento_id": int(tratamiento_id) if tratamiento_id else None,
         "monto": monto,
+        "fecha": hoy().isoformat(),
         "metodo": request.form.get("metodo") if request.form.get("metodo") in METODOS_PAGO else "efectivo",
         "notas": (request.form.get("notas") or "").strip() or None,
     }).execute()
@@ -138,11 +203,30 @@ def nuevo_pago(paciente_id):
     return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
 
 
-@bp.route("/pagos/<int:pago_id>/eliminar", methods=["POST"])
-def eliminar_pago(pago_id):
-    fila = sel("pagos", "paciente_id").eq("id", pago_id).limit(1).execute().data
+@bp.route("/pagos/<int:pago_id>/anular", methods=["POST"])
+def anular_pago(pago_id):
+    """Un pago no se borra: queda anulado, con su motivo y su número de recibo."""
+    fila = sel("pagos", "paciente_id, fecha").eq("id", pago_id).limit(1).execute().data
     if not fila:
         abort(404)
-    dele("pagos").eq("id", pago_id).execute()
-    flash("Pago eliminado.", "info")
+    motivo = (request.form.get("motivo") or "").strip()
+    if esta_cerrada(fila[0]["fecha"]):
+        flash(CERRADA, "warning")
+    elif not motivo:
+        flash("Escribe por qué se anula el pago.", "danger")
+    else:
+        upd("pagos", {"anulado": True, "motivo_anulacion": motivo}).eq("id", pago_id).execute()
+        flash("Pago anulado.", "info")
     return redirect(url_for("pacientes.detalle", paciente_id=fila[0]["paciente_id"]))
+
+
+@bp.route("/pagos/<int:pago_id>/recibo")
+def recibo(pago_id):
+    fila = (sel("pagos", "*, pacientes(nombre, documento, tipo_documento), tratamientos(descripcion)")
+            .eq("id", pago_id).limit(1).execute().data)
+    if not fila:
+        abort(404)
+    modo = "attachment" if request.args.get("descargar") else "inline"
+    cuenta = _presupuesto(fila[0]["paciente_id"])[1]
+    return Response(generar_recibo_pdf(fila[0], cuenta), mimetype="application/pdf", headers={
+        "Content-Disposition": f'{modo}; filename="recibo-{fila[0]["numero"] or pago_id:06d}.pdf"'})

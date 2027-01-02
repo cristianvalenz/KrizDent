@@ -1,5 +1,5 @@
 """
-La cara pública: la página de presentación de DentalSIS.
+La cara pública: la página de presentación de KrizDent.
 
 Vive en la raíz del mismo dominio que el sistema. Así el botón «Ingresar»
 apunta siempre al login correcto sin importar dónde esté desplegado, y hay
@@ -26,7 +26,9 @@ INICIO = {
     "panel":         "dashboard.index",
     "pacientes":     "pacientes.lista",
     "agenda":        "citas.lista",
+    "seguimiento":   "seguimiento.index",
     "presupuestos":  "finanzas.lista",
+    "caja":          "caja.index",
     "recetas":       "recetas.lista",
     "almacen":       "almacen.lista",
     "reportes":      "reportes.index",

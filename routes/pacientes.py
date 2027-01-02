@@ -1,16 +1,29 @@
 """Alta, baja y modificación de pacientes + vista de detalle."""
 
+from datetime import datetime
+
 from flask import (Blueprint, Response, abort, flash, jsonify, redirect,
                    render_template, request, url_for)
 
+from routes.precios import catalogo
+from services import constantes
+from services.precios_sugeridos import CATEGORIAS_PRECIO
+from services.presupuesto import mensaje_presupuesto, mensaje_recibo, precio_y_rebaja, resumen
+from services.periodonto import filas_de
+from services.periodonto import resumen as resumen_periodonto
+from services.whatsapp import numero
 from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
                                   ESTADOS_LABORATORIO, ESTADOS_ORTODONCIA,
                                   ESTADOS_PIEZA, ESTADOS_TRATAMIENTO,
                                   METODOS_PAGO, TIPOS_MORDIDA, TIPOS_ORTODONCIA,
                                   TIPOS_PACIENTE)
+from services.dientes import filas as filas_dentales
+from services.dientes import hallazgos, leer, visibles
 from services.documentos import TIPOS_DOCUMENTO, validar_documento
+from services.ficha_medica import resumen as resumen_medico
 from services.historial_pdf import generar_historial_pdf
-from services.auth import ins, sel, upd
+from services.auth import contiene, ins, puede, sel, upd
+from services.fechas import ahora
 
 
 bp = Blueprint("pacientes", __name__, url_prefix="/pacientes")
@@ -49,6 +62,7 @@ def _campos_del_formulario(form):
         "direccion": limpio("direccion"),
         "alergias": alergias,
         "tipo_paciente": tipo_paciente,
+        "no_contactar": form.get("no_contactar") == "1",
     }, error_doc
 
 
@@ -62,10 +76,7 @@ def lista():
     if not incluir_inactivos:
         consulta = consulta.eq("activo", True)
     if q:
-        # or_ arma un OR de PostgREST: nombre ILIKE %q% OR documento ILIKE %q% ...
-        consulta = consulta.or_(
-            f"nombre.ilike.%{q}%,documento.ilike.%{q}%,telefono.ilike.%{q}%"
-        )
+        consulta = contiene(consulta, ("nombre", "documento", "telefono"), q)
 
     pacientes = consulta.order("nombre").execute().data or []
     return render_template(
@@ -162,6 +173,11 @@ def detalle(paciente_id):
         .order("fecha_hora", desc=True).execute().data or []
     )
 
+    # Vienen de la más lejana a la más antigua: la última que aún no pasa es la próxima.
+    proxima_cita = next(
+        (c for c in reversed(citas) if c["estado"] in constantes.CITAS_POR_VENIR
+         and datetime.fromisoformat(c["fecha_hora"]) >= ahora()), None)
+
     entradas = (
         sel("historial", "*, historial_imagenes(*)")
         .eq("paciente_id", paciente_id)
@@ -169,30 +185,16 @@ def detalle(paciente_id):
         .execute().data or []
     )
 
+    # La ficha reúne varias secciones: cada quien ve solo las de sus módulos.
+    ve_cuenta, ve_recetas = puede("presupuestos"), puede("recetas")
+
     recetas = (
         sel("recetas", "*").eq("paciente_id", paciente_id)
         .order("fecha", desc=True).order("id", desc=True)
         .execute().data or []
-    )
+    ) if ve_recetas else []
 
-    # El odontograma se envía como diccionario {pieza: {estado, perno}} para
-    # que el JavaScript pinte el diagrama sin tener que recorrer una lista.
-    filas = (
-        sel("odontograma", "pieza, estado, con_perno")
-        .eq("paciente_id", paciente_id).execute().data or []
-    )
-    odontograma = {
-        str(f["pieza"]): {"estado": f["estado"], "perno": f["con_perno"]} for f in filas
-    }
-
-    # Caras marcadas (caries/obturado por mesial, distal, oclusal, etc.)
-    filas_caras = (
-        sel("odontograma_caras", "pieza, cara, estado")
-        .eq("paciente_id", paciente_id).execute().data or []
-    )
-    odontograma_caras: dict = {}
-    for f in filas_caras:
-        odontograma_caras.setdefault(str(f["pieza"]), {})[f["cara"]] = f["estado"]
+    odontograma, odontograma_caras = leer(paciente_id)
 
     ortodoncia = (
         sel("ortodoncia_aparatos", "*")
@@ -203,14 +205,16 @@ def detalle(paciente_id):
     tratamientos = (
         sel("tratamientos", "*").eq("paciente_id", paciente_id)
         .order("fecha", desc=True).execute().data or []
-    )
+    ) if ve_cuenta else []
     pagos = (
-        sel("pagos", "*").eq("paciente_id", paciente_id)
+        sel("pagos", "*, tratamientos(descripcion)").eq("paciente_id", paciente_id)
         .order("fecha", desc=True).execute().data or []
-    )
-    total_presupuestado = sum(float(t["costo"]) for t in tratamientos if t["estado"] != "cancelado")
-    total_pagado = sum(float(p["monto"]) for p in pagos)
-    saldo_pendiente = round(total_presupuestado - total_pagado, 2)
+    ) if ve_cuenta else []
+    cuenta = resumen(tratamientos, pagos)
+    for t in tratamientos:
+        t["precio"], t["rebaja"] = precio_y_rebaja(t)
+    for p in pagos:
+        p["mensaje"] = None if p["anulado"] else mensaje_recibo(paciente, p, cuenta["saldo"])
 
     consentimientos = (
         sel("consentimientos", "*").eq("paciente_id", paciente_id)
@@ -234,32 +238,30 @@ def detalle(paciente_id):
     version_inicial = next((v for v in versiones if v["tipo"] == "inicial"), None)
     version_alta = next((v for v in versiones if v["tipo"] == "alta"), None)
 
+    controles = (
+        sel("controles", "*").eq("paciente_id", paciente_id).eq("hecho", False)
+        .order("fecha").execute().data or []
+    )
+
     periodontogramas = (
         sel("periodontogramas", "*").eq("paciente_id", paciente_id)
-        .order("fecha", desc=True).execute().data or []
+        .order("fecha", desc=True).order("id", desc=True).execute().data or []
     )
+    for p in periodontogramas:
+        p.update(resumen_periodonto(p["datos"], filas_de(p["datos"], paciente)))
 
     # --- Plan de tratamiento: piezas con hallazgo, para poder "vincular" cada
     # una a una línea de presupuesto desde el odontograma. Un hallazgo puede
     # estar a nivel de pieza completa (ausente, corona…) o solo en una cara
     # (caries, obturado…) — hay que mirar las dos tablas.
-    plan_tratamiento = [
-        {"pieza": p, "estado": info["estado"]}
-        for p, info in odontograma.items() if info.get("estado") != "sano"
-    ]
-    piezas_con_pieza_completa = {h["pieza"] for h in plan_tratamiento}
-    for p, caras in odontograma_caras.items():
-        if p in piezas_con_pieza_completa:
-            continue   # ya está listada por su estado de pieza completa
-        estado_cara = next((e for e in caras.values() if e != "sano"), None)
-        if estado_cara:
-            plan_tratamiento.append({"pieza": p, "estado": estado_cara})
-    plan_tratamiento.sort(key=lambda x: x["pieza"])
+    precios = catalogo() if ve_cuenta else {}
+    plan_tratamiento = hallazgos(visibles(paciente, odontograma), visibles(paciente, odontograma_caras), [p for g in precios.values() for p in g])
 
     return render_template(
         "pacientes/detalle.html",
-        paciente=paciente,
+        paciente=paciente, ve_cuenta=ve_cuenta, ve_recetas=ve_recetas,
         citas=citas,
+        proxima_cita=proxima_cita,
         entradas=entradas,
         recetas=recetas,
         odontograma=odontograma,
@@ -275,9 +277,9 @@ def detalle(paciente_id):
         arcadas=ARCADAS,
         tratamientos=tratamientos,
         pagos=pagos,
-        total_presupuestado=total_presupuestado,
-        total_pagado=total_pagado,
-        saldo_pendiente=saldo_pendiente,
+        mensaje_presupuesto=mensaje_presupuesto(paciente, cuenta), cuenta=cuenta, total_presupuestado=cuenta["total"], total_pagado=cuenta["pagado"],
+        catalogo=precios, categorias_precio=CATEGORIAS_PRECIO,
+        celular_valido=bool(numero(paciente["telefono"])), saldo_pendiente=cuenta["saldo"], estados_cita=constantes.ESTADOS_CITA,
         estados_tratamiento=ESTADOS_TRATAMIENTO,
         metodos_pago=METODOS_PAGO,
         consentimientos=consentimientos,
@@ -287,7 +289,9 @@ def detalle(paciente_id):
         version_inicial=version_inicial,
         version_alta=version_alta,
         periodontogramas=periodontogramas,
-        plan_tratamiento=plan_tratamiento,
+        controles=controles,
+        ficha=resumen_medico(paciente_id),
+        plan_tratamiento=plan_tratamiento, filas_dentales=filas_dentales(paciente),
     )
 
 
@@ -303,20 +307,7 @@ def historial_pdf(paciente_id):
         .execute().data or []
     )
 
-    filas = (
-        sel("odontograma", "pieza, estado, con_perno")
-        .eq("paciente_id", paciente_id).execute().data or []
-    )
-    odontograma = {
-        str(f["pieza"]): {"estado": f["estado"], "perno": f["con_perno"]} for f in filas
-    }
-    filas_caras = (
-        sel("odontograma_caras", "pieza, cara, estado")
-        .eq("paciente_id", paciente_id).execute().data or []
-    )
-    odontograma_caras: dict = {}
-    for f in filas_caras:
-        odontograma_caras.setdefault(str(f["pieza"]), {})[f["cara"]] = f["estado"]
+    odontograma, odontograma_caras = leer(paciente_id)
 
     # Solo el más reciente: el PDF retrata el estado actual del paciente, no
     # su histórico periodontal completo.
@@ -328,13 +319,13 @@ def historial_pdf(paciente_id):
     )
 
     pdf = generar_historial_pdf(paciente, entradas, odontograma, odontograma_caras,
-                                periodontogramas[0] if periodontogramas else None)
-    nombre_archivo = f"historial_{paciente['nombre'].replace(' ', '_')}.pdf"
+                                periodontogramas[0] if periodontogramas else None,
+                                resumen_medico(paciente_id))
 
     return Response(
         pdf,
         mimetype="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{nombre_archivo}"'},
+        headers={"Content-Disposition": f'inline; filename="historia-{paciente_id}.pdf"'},
     )
 
 

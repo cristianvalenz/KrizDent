@@ -13,6 +13,12 @@
   </div>
 </div>
 
+{% if debe_cambiar %}
+  <div class="alert alert-warning">
+    Tu contraseña es demasiado fácil de adivinar. Cámbiala para seguir usando el sistema.
+  </div>
+{% endif %}
+
 <div class="row g-3">
   <div class="col-lg-6">
     <form method="post" class="card">
@@ -56,12 +62,15 @@
         <div>
           <label class="form-label" for="clave_nueva">Contraseña nueva</label>
           <input class="form-control" type="password" id="clave_nueva" name="clave_nueva"
-                 autocomplete="new-password" minlength="5" required>
+                 autocomplete="new-password" minlength="{{ largo_clave }}" required>
+          <div class="form-text mt-1">
+            Mínimo {{ largo_clave }} caracteres. Una frase corta es fácil de recordar.
+          </div>
         </div>
         <div>
           <label class="form-label" for="clave_repetir">Repetir la nueva</label>
           <input class="form-control" type="password" id="clave_repetir" name="clave_repetir"
-                 autocomplete="new-password" minlength="5" required>
+                 autocomplete="new-password" minlength="{{ largo_clave }}" required>
         </div>
       </div>
       <div class="card-header border-top border-bottom-0 text-end">
