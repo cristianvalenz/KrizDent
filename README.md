@@ -11,7 +11,7 @@ radiografías y odontograma interactivo de 32 piezas.
 
 ```bash
 # 1. Entra a la carpeta del proyecto
-cd krisdent
+cd KrizDent
 
 # 2. Crea un entorno virtual
 python -m venv .venv
@@ -90,7 +90,7 @@ Usan una base simulada en memoria: no tocan Supabase ni leen tu `.env`.
 ## Estructura
 
 ```
-krisdent/
+KrizDent/
 ├── app.py                      Arranque de Flask y registro de blueprints
 ├── requirements.txt
 ├── .env.example                Plantilla de variables de entorno
@@ -114,7 +114,7 @@ krisdent/
 │   ├── pacientes/              lista · formulario · detalle
 │   └── citas/                  lista · formulario
 └── static/
-    ├── css/krisdent.css
+    ├── css/krizdent.css
     └── js/odontograma.js       Dibuja y guarda el odontograma
 ```
 
