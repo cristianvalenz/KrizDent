@@ -1,6 +1,7 @@
 """Cálculos del presupuesto: precio, rebaja, total y avance."""
 
 from services.auth import datos_clinica
+from services.fechas import hoy
 
 
 def precio_y_rebaja(t: dict) -> tuple:
@@ -25,21 +26,17 @@ def resumen(tratamientos: list, pagos: list) -> dict:
 
 
 def mensaje_presupuesto(paciente: dict, r: dict, maximo: int = 15) -> str:
-    """El resumen que se escribe en WhatsApp. El PDF se adjunta a mano."""
+    """
+    El resumen que se escribe en WhatsApp: solo lo que paga el paciente. La
+    rebaja y los pagos quedan para el consultorio. El PDF se adjunta a mano.
+    """
     soles = "S/ {:,.2f}".format
-    lineas = [f"Hola {paciente['nombre'].split()[0]}, te enviamos tu presupuesto de {datos_clinica()['nombre']}:", ""]
+    lineas = [f"Hola {paciente['nombre'].split()[0]}, te enviamos tu presupuesto de {datos_clinica()['nombre']}.",
+              f"Fecha: {hoy():%d/%m/%Y}", ""]
     for t in r["vigentes"][:maximo]:
-        precio, rebaja = precio_y_rebaja(t)
         pieza = f" (pieza {t['pieza']})" if t.get("pieza") else ""
-        detalle = f" (precio {soles(precio)}, rebaja {soles(rebaja)})" if rebaja else ""
-        lineas.append(f"• {t['descripcion']}{pieza}: {soles(float(t['costo']))}{detalle}")
+        lineas.append(f"• {t['descripcion']}{pieza}: {soles(float(t['costo']))}")
     if len(r["vigentes"]) > maximo:
         lineas.append(f"• y {len(r['vigentes']) - maximo} más")
-    lineas.append("")
-    if r["rebaja"]:
-        lineas += [f"Precio: {soles(r['precio'])}", f"Rebaja: {soles(r['rebaja'])}"]
-    lineas.append(f"*Total: {soles(r['total'])}*")
-    if r["pagado"]:
-        lineas.append(f"Pagado: {soles(r['pagado'])}")
-        lineas.append(f"{'Saldo a favor' if r['saldo'] < 0 else 'Falta pagar'}: {soles(abs(r['saldo']))}")
-    return "\n".join(lineas + ["", "Si tienes alguna consulta, escríbenos por aquí."])
+    return "\n".join(lineas + ["", f"*Total: {soles(r['total'])}*", "",
+                               "Si tienes alguna consulta, escríbenos por aquí."])

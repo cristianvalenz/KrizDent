@@ -344,7 +344,10 @@ class Sistema(unittest.TestCase):
         texto = unquote(self.post(c, wa).get_json()["enlace"])
         self.assertNotIn("Tacna", texto)
         self.assertTrue(texto.startswith(f"https://wa.me/51{telefono}?text=Hola Diego"), texto)
-        self.assertIn("S/ 150.00 (precio S/ 180.00, rebaja S/ 30.00)", texto)
+        self.assertIn("• Resina <b>&: S/ 150.00\n", texto)
+        self.assertRegex(texto, r"Fecha: \d\d/\d\d/\d{4}\n")
+        for interno in ("180.00", "ebaja", "ugerido", "Pagado"):
+            self.assertNotIn(interno, texto)
         raiz("update pacientes set telefono=null where id=%s returning id", pid)
         self.post(c, wa, (400,))
         self.post(c, wa, (400,), data={"telefono": "123"})
