@@ -7,10 +7,13 @@ from flask import (Blueprint, abort, flash, redirect, render_template, request,
                    url_for)
 
 from services.agenda import armar_agenda, buscar_choques, leer_fecha, leer_inicio
+from services.avisos import anotar
 from services.constantes import CITAS_LIBERADAS, ESTADOS_CITA
 from services.ficha_medica import resumenes
 from services.fechas import ahora, hoy as hoy_lima
 from services.auth import dele, ins, puede, sel, upd
+from services.seguimiento import mensaje_cita
+from services.whatsapp import abrir_chat
 
 
 bp = Blueprint("citas", __name__, url_prefix="/citas")
@@ -137,8 +140,18 @@ def marcar_recordatorio(cita_id):
     enlace wa.me con el mensaje ya escrito (el navegador abre WhatsApp Web
     o la app), y esta llamada solo anota que ya se avisó, para no repetir.
     """
-    upd("citas", {"recordatorio_enviado": True}).eq("id", cita_id).execute()
+    anotar(_cita(cita_id))
     return ("", 204)
+
+
+@bp.route("/<int:cita_id>/avisar", methods=["POST"])
+def avisar(cita_id):
+    """Para quien no tiene celular en su ficha: lo guarda y devuelve el enlace."""
+    cita = _cita(cita_id)
+    respuesta = abrir_chat(cita["pacientes"], mensaje_cita(cita["pacientes"], cita["fecha_hora"]))
+    if "enlace" in respuesta:
+        anotar(cita)
+    return respuesta
 
 
 @bp.route("/calendario")
@@ -208,6 +221,14 @@ def calendario():
 
 # --- Utilidades internas ---------------------------------------------------
 
+def _cita(cita_id: int) -> dict:
+    fila = (sel("citas", "*, pacientes(id, nombre, telefono, no_contactar)")
+            .eq("id", cita_id).limit(1).execute().data)
+    if not fila:
+        abort(404)
+    return fila[0]
+
+
 def _medicos(citas) -> dict:
     """Los avisos médicos de quienes tienen cita, solo para quien puede ver fichas."""
     return resumenes(c["paciente_id"] for c in citas) if puede("pacientes") else {}
@@ -266,7 +287,7 @@ def _guardar(cita):
     if cita:
         # Si cambia la hora, el aviso anterior ya no sirve.
         if (cita["fecha_hora"] or "")[:16] != datos["fecha_hora"]:
-            datos["recordatorio_enviado"] = False
+            datos.update(recordatorio_enviado=False, aviso_2d=None, aviso_1d=None)
         upd("citas", datos).eq("id", cita["id"]).execute()
     else:
         ins("citas", datos).execute()

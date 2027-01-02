@@ -5,6 +5,7 @@ from datetime import date
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from services.auth import ins, puede, sel, upd
+from services.avisos import anotar
 from services.constantes import MOTIVOS_CONTACTO
 from services.fechas import hoy
 from services.seguimiento import MESES_SIN_VENIR, listas
@@ -24,6 +25,13 @@ def contacto(paciente_id, motivo):
     """Anota que se abrió WhatsApp para este paciente. El envío lo hace la persona."""
     if motivo not in MOTIVOS_CONTACTO:
         abort(404)
+    cita = request.args.get("cita", type=int)
+    if motivo == "cita" and cita:
+        fila = sel("citas", "id, paciente_id, fecha_hora").eq("id", cita).eq("paciente_id", paciente_id).limit(1).execute().data
+        if not fila:
+            abort(404)
+        anotar(fila[0])             # cuenta también para la campana
+        return "", 204
     ins("contactos", {"paciente_id": paciente_id, "motivo": motivo}).execute()
     return "", 204
 

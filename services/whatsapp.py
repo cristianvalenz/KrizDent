@@ -6,6 +6,10 @@ ya escrito, y quien atiende lo revisa y lo envía desde el número del consultor
 import re
 from urllib.parse import quote
 
+from flask import request
+
+from services.auth import upd
+
 
 def numero(telefono: str):
     """El número en formato internacional, o None si no es un celular usable."""
@@ -23,3 +27,19 @@ def enlace(telefono: str, mensaje: str):
     """
     destino = numero(telefono)
     return f"https://web.whatsapp.com/send?phone={destino}&text={quote(mensaje, safe='')}" if destino else None
+
+
+def abrir_chat(paciente: dict, mensaje: str):
+    """
+    Guarda el celular si llega uno y devuelve el enlace con el mensaje escrito.
+    No envía nada: el mensaje lo revisa y lo manda una persona.
+    """
+    if paciente["no_contactar"]:
+        return {"error": "Este paciente pidió que no le escriban."}, 409
+    telefono = (request.form.get("telefono") or "").strip()[:30] or paciente["telefono"]
+    direccion = enlace(telefono, mensaje)
+    if not direccion:
+        return {"error": "Escribe un celular de 9 cifras que empiece con 9."}, 400
+    if telefono != paciente["telefono"]:
+        upd("pacientes", {"telefono": telefono}).eq("id", paciente["id"]).execute()
+    return {"enlace": direccion}

@@ -40,6 +40,7 @@ from routes.publico import bp as publico_bp                # noqa: E402
 from routes.recetas import bp as recetas_bp                # noqa: E402
 from routes.reportes import bp as reportes_bp              # noqa: E402
 from routes.seguimiento import bp as seguimiento_bp        # noqa: E402
+from services.avisos import citas_por_avisar               # noqa: E402
 from services.auth import registrar_guardia                # noqa: E402
 from services.filtros import registrar_filtros             # noqa: E402
 from services.seguimiento import enlace_cita                # noqa: E402
@@ -78,6 +79,7 @@ def crear_app() -> Flask:
     # Filtros Jinja propios: |fecha, |hora, |edad, etc.
     registrar_filtros(app)
     app.jinja_env.filters["whatsapp_cita"] = enlace_cita
+    app.jinja_env.globals["citas_por_avisar"] = citas_por_avisar
     # Rechazo de envíos ajenos y cabeceras. Va primero: se comprueba antes
     # que la sesión.
     registrar_seguridad(app)

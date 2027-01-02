@@ -42,6 +42,7 @@ class Consulta:
     def lt(self, *_a): return self
     def or_(self, *_a): return self
 
+    def in_(self, c, v): self.filtros.append(lambda f: f.get(c) in v); return self
     def eq(self, c, v):
         self.filtros.append(lambda f: f.get(c) == v); return self
 

@@ -44,6 +44,12 @@ def hora(valor):
     return dt.strftime("%H:%M") if dt else "—"
 
 
+def hora_12(valor):
+    """2026-03-14T16:00 → 4:00 p. m."""
+    dt = _a_datetime(valor)
+    return f"{dt.hour % 12 or 12}:{dt:%M} {'a' if dt.hour < 12 else 'p'}. m." if dt else "—"
+
+
 def fecha_hora(valor):
     """2026-03-14T09:30 → 14 mar 2026 · 09:30"""
     dt = _a_datetime(valor)
@@ -83,7 +89,7 @@ def iniciales(nombre):
 
 
 def registrar_filtros(app):
-    for f in (fecha, fecha_corta, hora, fecha_hora, input_datetime,
+    for f in (fecha, fecha_corta, hora, hora_12, fecha_hora, input_datetime,
               input_fecha, edad, iniciales, url_privada):
         app.jinja_env.filters[f.__name__] = f
 

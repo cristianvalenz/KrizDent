@@ -2,7 +2,7 @@
 {% block titulo %}Seguimiento{% endblock %}
 
 {% set vacios = {
-  'cita': 'No hay citas pendientes para hoy ni mañana.',
+  'cita': 'No hay citas de hoy a pasado mañana.',
   'control': 'No hay controles para esta semana. Se programan desde la ficha del paciente, en Citas.',
   'saldo': 'Nadie debe nada.',
   'cumple': 'Nadie cumple años en los próximos 7 días.',
@@ -43,7 +43,7 @@
               {% endif %}
               {% if f.enlace %}
                 <a class="btn btn-primary btn-sm" target="_blank" rel="noopener" href="{{ f.enlace }}"
-                   data-contacto="{{ url_for('seguimiento.contacto', paciente_id=f.paciente.id, motivo=clave) }}">Escribir</a>
+                   data-contacto="{{ url_for('seguimiento.contacto', paciente_id=f.paciente.id, motivo=clave, cita=f.cita_id) }}">Escribir</a>
               {% else %}
                 <span class="small text-muted">{{ 'Pidió no recibir mensajes' if f.paciente.no_contactar else 'Sin celular válido' }}</span>
               {% endif %}

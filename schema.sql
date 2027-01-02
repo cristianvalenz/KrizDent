@@ -145,6 +145,10 @@ create table if not exists citas (
 -- ---------------------------------------------------------------------
 -- 3. HISTORIAL CLÍNICO
 -- ---------------------------------------------------------------------
+-- Cada cita se avisa 2 días antes y 1 día antes; aquí queda cuándo se abrió cada mensaje.
+alter table citas add column if not exists aviso_2d timestamptz;
+alter table citas add column if not exists aviso_1d timestamptz;
+
 create table if not exists historial (
     id            bigserial primary key,
     paciente_id   bigint not null references pacientes(id) on delete restrict,

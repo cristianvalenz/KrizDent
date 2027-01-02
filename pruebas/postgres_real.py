@@ -10,6 +10,7 @@ import html
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -371,6 +372,50 @@ class Sistema(unittest.TestCase):
         self.assertNotIn("embarazada", ver("/ficha-medica"))
         self.post(c, fm + "/presion", data={"sistolica": "85", "diastolica": "55"})
         self.assertNotIn("Presión baja", ver())
+
+    def test_e_campana_de_citas(self):
+        c = self.entrar("krizdent")
+        raiz("update citas set estado='completada' where estado in ('pendiente','confirmada') returning id")
+        pid = raiz("insert into pacientes (clinica_id, nombre, telefono) select min(id), 'Campana Uno', '987654321' "
+                   "from clinicas returning id")[0][0]
+        crear = lambda dias, hora="16:00": raiz(
+            "insert into citas (clinica_id, paciente_id, fecha_hora, motivo) select min(id), %s, "
+            "((now() at time zone 'America/Lima')::date + %s + %s::time) at time zone 'America/Lima', 'Secreto' "
+            "from clinicas returning id", pid, dias, hora)[0][0]
+        en_dos, manana, lejos, ayer = crear(2), crear(1, "09:05"), crear(3), crear(-1)
+        def campana():
+            p = c.get("/pacientes/").get_data(True)
+            return p, int(re.search(r'id="kd-campana-n"[^>]*>(\d+)<', p)[1])
+        pagina, n = campana()
+        self.assertEqual(n, 2)
+        for cita, sale in ((en_dos, 1), (manana, 1), (lejos, 0), (ayer, 0)):
+            self.assertEqual(f'data-aviso="/citas/{cita}/recordatorio"' in pagina, bool(sale))
+        texto = unquote(html.unescape(pagina))
+        self.assertIn("phone=51987654321&text=Hola, Campana 👋", texto)
+        self.assertIn("⏰ 4:00 p. m.", texto)
+        self.assertIn("⏰ 9:05 a. m.", texto)
+        self.assertNotIn("Secreto", texto)
+        # El aviso de 2 días no oculta el de 1 día, y cambiar la hora los borra.
+        self.post(c, f"/citas/{en_dos}/recordatorio")
+        self.assertEqual(campana()[1], 1)
+        raiz("update citas set fecha_hora = fecha_hora - interval '1 day' where id=%s returning id", en_dos)
+        self.assertEqual(campana()[1], 2)
+        self.post(c, f"/seguimiento/contacto/{pid}/cita?cita={en_dos}")
+        self.assertEqual(campana()[1], 1)
+        dia = raiz("select to_char(fecha_hora at time zone 'America/Lima', 'YYYY-MM-DD') from citas where id=%s", en_dos)[0][0]
+        self.post(c, f"/citas/{en_dos}/editar", data={"paciente_id": pid, "fecha_hora": f"{dia}T18:30", "duracion_min": 30,
+                                                      "estado": "pendiente"})
+        self.assertEqual(raiz("select aviso_2d, aviso_1d from citas where id=%s", en_dos)[0], (None, None))
+        # Sin celular lo pide; con uno malo no anota nada; quien no quiere mensajes no cuenta.
+        raiz("update pacientes set telefono=null where id=%s returning id", pid)
+        self.post(c, f"/citas/{manana}/avisar", (400,), data={"telefono": "12"})
+        self.assertIsNone(raiz("select aviso_1d from citas where id=%s", manana)[0][0])
+        self.assertIn("phone=51912345678", self.post(c, f"/citas/{manana}/avisar", data={"telefono": "912 345 678"}).get_json()["enlace"])
+        self.assertIsNotNone(raiz("select aviso_1d from citas where id=%s", manana)[0][0])
+        self.assertEqual(campana()[1], 1)
+        raiz("update pacientes set no_contactar=true where id=%s returning id", pid)
+        self.assertEqual(campana()[1], 0)
+        self.post(c, "/citas/999999/recordatorio", (404,))
 
     def test_4_caja_y_pagos(self):
         from services.fechas import hoy

@@ -1264,3 +1264,25 @@ a:hover { color: var(--kd-clinico-alt); }
 .kd-presiones .alto { color: var(--kd-lesion); font-weight: 600; }
 .kd-presiones .cuidado { color: var(--kd-texto-espera); }
 @media (max-width: 991.98px) { .kd-medica { grid-template-columns: minmax(0, 1fr); } .kd-si-no label { padding: 10px 14px; } }
+
+/* =====================================================================
+   CAMPANA DE PRÓXIMAS CITAS
+   ===================================================================== */
+.kd-campana { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 9px 10px; border: 1px solid var(--kd-mineral); border-radius: var(--kd-radio); background: var(--kd-esmalte); color: var(--kd-texto); font-weight: 600; text-align: left; }
+.kd-campana:hover { background: var(--kd-hover); border-color: var(--kd-borde-3); }
+.kd-campana:has(b:not([hidden])) { border-color: var(--kd-lesion); background: var(--kd-fondo-alerta); }
+.kd-campana b { margin-left: auto; min-width: 24px; padding: 0 7px; border-radius: 12px; background: #B93333; color: #fff; font-size: .85rem; line-height: 24px; text-align: center; }
+.kd-campana-lista { --bs-offcanvas-width: 440px; background: var(--kd-esmalte); color: var(--kd-texto); }
+.kd-campana-lista .offcanvas-header { align-items: flex-start; border-bottom: 1px solid var(--kd-mineral); }
+.kd-campana-lista h3 { margin: 18px 0 2px; font-size: .95rem; font-weight: 600; }
+.kd-campana-lista h3:first-child { margin-top: 0; }
+.kd-aviso-cita { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--kd-linea-suave); }
+.kd-aviso-cita > :not(.hora):not(.quien) { grid-column: 2; }
+.kd-aviso-cita .hora { font-weight: 600; }
+.kd-aviso-cita .quien a, .kd-aviso-cita .quien strong { font-weight: 600; }
+.kd-aviso-cita small { display: block; color: var(--kd-texto-2); }
+.kd-aviso-cita .marca { color: var(--kd-verde); }
+.kd-aviso-cita .marca:empty { display: none; }
+.kd-aviso-cita .acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.kd-aviso-cita [role=alert]:empty { display: none; }
+@media (max-width: 991.98px) { .kd-campana { order: 1; margin: 0; padding: 6px 9px; } .kd-campana .texto { display: none; } }

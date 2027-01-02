@@ -11,7 +11,7 @@ from services.presupuesto import mensaje_presupuesto, mensaje_recibo, resumen
 from services.presupuesto_pdf import generar_presupuesto_pdf
 from services.recibo_pdf import generar_recibo_pdf
 from services.auth import dele, ins, sel, upd
-from services.whatsapp import enlace
+from services.whatsapp import abrir_chat
 
 
 bp = Blueprint("finanzas", __name__)
@@ -136,28 +136,12 @@ def presupuesto_pdf(paciente_id):
         "Content-Disposition": f'{modo}; filename="presupuesto-{paciente_id}.pdf"'})
 
 
-def _abrir_whatsapp(paciente: dict, mensaje: str):
-    """
-    Guarda el celular si llega uno y devuelve el enlace con el mensaje escrito.
-    No envía nada: el mensaje lo revisa y lo manda una persona.
-    """
-    if paciente["no_contactar"]:
-        return {"error": "Este paciente pidió que no le escriban."}, 409
-    telefono = (request.form.get("telefono") or "").strip()[:30] or paciente["telefono"]
-    direccion = enlace(telefono, mensaje)
-    if not direccion:
-        return {"error": "Escribe un celular de 9 cifras que empiece con 9."}, 400
-    if telefono != paciente["telefono"]:
-        upd("pacientes", {"telefono": telefono}).eq("id", paciente["id"]).execute()
-    return {"enlace": direccion}
-
-
 @bp.route("/pacientes/<int:paciente_id>/presupuesto/whatsapp", methods=["POST"])
 def presupuesto_whatsapp(paciente_id):
     paciente, datos = _presupuesto(paciente_id)
     if not datos["vigentes"]:
         return {"error": "El presupuesto no tiene tratamientos."}, 409
-    return _abrir_whatsapp(paciente, mensaje_presupuesto(paciente, datos))
+    return abrir_chat(paciente, mensaje_presupuesto(paciente, datos))
 
 
 @bp.route("/pagos/<int:pago_id>/whatsapp", methods=["POST"])
@@ -168,7 +152,7 @@ def recibo_whatsapp(pago_id):
     if pago[0]["anulado"]:
         return {"error": "Este pago está anulado."}, 409
     paciente, datos = _presupuesto(pago[0]["paciente_id"])
-    return _abrir_whatsapp(paciente, mensaje_recibo(paciente, pago[0], datos["saldo"]))
+    return abrir_chat(paciente, mensaje_recibo(paciente, pago[0], datos["saldo"]))
 
 
 @bp.route("/tratamientos/<int:tratamiento_id>/estado", methods=["POST"])
