@@ -11,6 +11,10 @@ import io
 import os
 from datetime import date, datetime
 
+# Lo escrito en la ficha se trata como texto: sin esto, un «<» en una nota rompe
+# el PDF y una etiqueta <img> haría que el servidor abra la dirección que diga.
+from xml.sax.saxutils import escape
+
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -122,7 +126,7 @@ def _encabezado_pie(paciente):
 
 
 def _fila_dato(etiqueta, valor):
-    return [Paragraph(etiqueta, ESTILOS["etiqueta"]), Paragraph(valor or "—", ESTILOS["valor"])]
+    return [Paragraph(etiqueta, ESTILOS["etiqueta"]), Paragraph(escape(valor or "—"), ESTILOS["valor"])]
 
 
 def generar_historial_pdf(paciente: dict, entradas: list,
@@ -152,7 +156,7 @@ def generar_historial_pdf(paciente: dict, entradas: list,
 
     story = []
     story.append(Paragraph("Historia clínica", ESTILOS["titulo"]))
-    story.append(Paragraph(paciente.get("nombre") or "", ParagraphStyle(
+    story.append(Paragraph(escape(paciente.get("nombre") or ""), ParagraphStyle(
         "nombre_paciente", fontName="Helvetica-Bold", fontSize=18, textColor=AZUL, spaceAfter=10)))
 
     # ---- Odontograma actual (arriba de todo) ---------------------------------
@@ -278,7 +282,7 @@ def generar_historial_pdf(paciente: dict, entradas: list,
     alergias = paciente.get("alergias")
     color_banner = ROJO if alergias else VERDE
     fondo_banner = colors.HexColor("#FBEAEA") if alergias else colors.HexColor("#E6F4EF")
-    texto_banner = f"Alergias: {alergias}" if alergias else "Alergias: Sin alergias"
+    texto_banner = f"Alergias: {escape(alergias)}" if alergias else "Alergias: Sin alergias"
     tabla_alergia = Table([[Paragraph(texto_banner, ParagraphStyle(
         "alergia", fontName="Helvetica-Bold", fontSize=9.5, textColor=color_banner))]],
         colWidths=[doc.width])
@@ -300,11 +304,11 @@ def generar_historial_pdf(paciente: dict, entradas: list,
         for i, e in enumerate(entradas):
             story.append(Paragraph(_fecha_iso_a_es(e.get("fecha")), ESTILOS["fecha_evento"]))
             if e.get("diagnostico"):
-                story.append(Paragraph(f"<b>Diagnóstico:</b> {e['diagnostico']}", ESTILOS["cuerpo"]))
+                story.append(Paragraph(f"<b>Diagnóstico:</b> {escape(e['diagnostico'])}", ESTILOS["cuerpo"]))
             if e.get("tratamiento"):
-                story.append(Paragraph(f"<b>Tratamiento:</b> {e['tratamiento']}", ESTILOS["cuerpo"]))
+                story.append(Paragraph(f"<b>Tratamiento:</b> {escape(e['tratamiento'])}", ESTILOS["cuerpo"]))
             if e.get("notas"):
-                story.append(Paragraph(e["notas"], ESTILOS["cuerpo_gris"]))
+                story.append(Paragraph(escape(e["notas"]), ESTILOS["cuerpo_gris"]))
             imagenes = e.get("historial_imagenes") or []
             if imagenes:
                 story.append(Paragraph(

@@ -71,12 +71,11 @@ def descargar(receta_id):
     paciente = _obtener_paciente(receta["paciente_id"])
 
     pdf = generar_receta_pdf(receta, paciente)
-    nombre_archivo = f"receta_{paciente['nombre'].replace(' ', '_')}_{receta['fecha']}.pdf"
 
     return Response(
         pdf,
         mimetype="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{nombre_archivo}"'},
+        headers={"Content-Disposition": f'inline; filename="receta-{receta_id}.pdf"'},
     )
 
 

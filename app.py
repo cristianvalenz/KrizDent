@@ -63,9 +63,12 @@ def crear_app() -> Flask:
     # Límite de subida: 8 MB por archivo. Una radiografía panorámica JPG pesa ~1-3 MB.
     app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 
-    # La sesión dura una semana: el consultorio no debería tener que
-    # volver a entrar cada mañana, pero tampoco quedar abierto para siempre.
-    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=7)
+    # La sesión se cierra tras 12 horas sin uso: alcanza para la jornada y no deja
+    # abierta hasta el día siguiente una PC con historias clínicas. Además vence a
+    # los 7 días aunque se use (ver usuario_actual).
+    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
+    # Un formulario sin archivos no necesita más que esto (la firma es lo mayor).
+    app.config["MAX_FORM_MEMORY_SIZE"] = 2 * 1024 * 1024
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     # En producción (Render sirve por HTTPS) la cookie no debe viajar en claro.

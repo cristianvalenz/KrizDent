@@ -14,7 +14,7 @@ propias mediciones. Las curvas de margen gingival (azul) y fondo de bolsa
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from services.fechas import hoy
-from services.auth import dele, ins, sel, upd
+from services.auth import dele, ins, requiere_titular, sel, upd
 
 
 bp = Blueprint("periodontograma", __name__, url_prefix="/periodontograma")
@@ -336,6 +336,7 @@ def ver(periodontograma_id):
 
 
 @bp.route("/<int:periodontograma_id>/eliminar", methods=["POST"])
+@requiere_titular
 def eliminar(periodontograma_id):
     fila = sel("periodontogramas", "paciente_id").eq("id", periodontograma_id).limit(1).execute().data
     if not fila:

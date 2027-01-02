@@ -13,7 +13,7 @@ import uuid
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from services.auth import datos_clinica, dele, ins, sel
+from services.auth import datos_clinica, dele, ins, requiere_titular, sel
 from services.constantes import CONSENTIMIENTO_TEXTO_BASE
 from services.storage import ErrorSubida, subir_bytes
 
@@ -78,6 +78,7 @@ def nuevo(paciente_id):
 
 
 @bp.route("/<int:consentimiento_id>/eliminar", methods=["POST"])
+@requiere_titular
 def eliminar(consentimiento_id):
     fila = sel("consentimientos", "paciente_id").eq("id", consentimiento_id).limit(1).execute().data
     if not fila:

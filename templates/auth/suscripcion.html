@@ -42,7 +42,7 @@
         Comunícate con el administrador del sistema para reactivarla.
       </p>
 
-      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('auth.salir') }}">Cerrar sesión</a>
+      <form method="post" action="{{ url_for('auth.salir') }}"><button class="btn btn-outline-secondary btn-sm" type="submit">Cerrar sesión</button></form>
     </div>
   </div>
 </main>

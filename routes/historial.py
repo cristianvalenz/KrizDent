@@ -5,7 +5,7 @@ from flask import Blueprint, abort, flash, jsonify, redirect, request, url_for
 from services.storage import ErrorSubida, borrar_imagen, subir_imagen
 from services.dientes import PIEZAS_VALIDAS
 from services.fechas import hoy
-from services.auth import dele, ins, sel, upd
+from services.auth import dele, ins, requiere_titular, sel, upd
 
 
 bp = Blueprint("historial", __name__, url_prefix="/historial")
@@ -124,6 +124,7 @@ def editar(entrada_id):
 
 
 @bp.route("/<int:entrada_id>/eliminar", methods=["POST"])
+@requiere_titular
 def eliminar(entrada_id):
     paciente_id = int(request.form["paciente_id"])
 
@@ -142,6 +143,7 @@ def eliminar(entrada_id):
 
 
 @bp.route("/imagen/<int:imagen_id>/eliminar", methods=["POST"])
+@requiere_titular
 def eliminar_imagen(imagen_id):
     paciente_id = int(request.form["paciente_id"])
 

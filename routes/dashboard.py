@@ -109,7 +109,7 @@ def index():
         sel("pacientes", "id, nombre, creado_en, telefono")
         .eq("activo", True).order("creado_en", desc=True).limit(5)
         .execute().data or []
-    )
+    ) if puede("pacientes") else None
 
     # Piezas con caries: la caries se marca por cara, y una pieza con varias
     # caras afectadas cuenta una sola vez.
@@ -126,7 +126,7 @@ def index():
         sel("productos_almacen", "id, nombre, stock_actual, stock_minimo, unidad_medida, "
                                  "tiene_vencimiento, fecha_vencimiento, estado, nota_estado")
         .eq("activo", True).execute().data or []
-    )
+    ) if puede("almacen") else []
     hoy_fecha = hoy
     alertas_stock_bajo, alertas_vencimiento, alertas_mal_estado = [], [], []
     for p in productos:

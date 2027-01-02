@@ -415,6 +415,67 @@ class Sistema(unittest.TestCase):
         self.assertTrue(c.get(f"/pagos/{pago}/recibo").data.startswith(b"%PDF"))
         self.post(c, "/pagos/999999/whatsapp", (404,))
 
+    def test_b_intentos_de_ataque(self):
+        c, asistente = self.entrar("krizdent"), self.entrar("asistente")
+        pid = raiz("select id from pacientes where documento='00000002'")[0][0]
+
+        # Lo escrito en la ficha no se interpreta al hacer el PDF.
+        malo = '<img src="file:///etc/passwd"/> dolor < 3 días & <b>fiebre'
+        self.post(c, f"/historial/{pid}/nueva", data={"fecha": "2026-01-02", "diagnostico": malo,
+                                                     "tratamiento": malo, "notas": malo})
+        hid = raiz("select max(id) from historial where paciente_id=%s", pid)[0][0]
+        self.assertEqual(raiz("select notas from historial where id=%s", hid)[0][0], malo)
+        raiz("update pacientes set alergias=%s, direccion=%s where id=%s", malo, malo, pid)
+        r = c.get(f"/pacientes/{pid}/historial/pdf")
+        self.assertTrue(r.status_code == 200 and r.data.startswith(b"%PDF"))
+        self.assertNotIn(malo, c.get(f"/pacientes/{pid}").get_data(True))     # la página también lo escapa
+
+        # Las fotos pierden el lugar donde se tomaron, y conservan el giro.
+        exif = Image.Exif()
+        exif[0x0112], exif[0x010F] = 6, "CelularDePrueba"
+        exif.get_ifd(0x8825)[2] = (12.0, 3.0, 30.0)
+        foto = io.BytesIO()
+        Image.new("RGB", (40, 20), "red").save(foto, "JPEG", exif=exif)
+        self.assertIn(b"CelularDePrueba", foto.getvalue())
+        foto.seek(0)
+        self.post(asistente, f"/historial/{pid}/foto", data={"pieza": "13", "imagenes": (foto, "boca.jpg")},
+                  content_type="multipart/form-data")
+        imagen, url = raiz("select id, url from historial_imagenes order by id desc limit 1")[0]
+        guardada = c.get(url if url.startswith("/") else f"/archivos/{url}").data
+        self.assertNotIn(b"CelularDePrueba", guardada)
+        limpio = Image.open(io.BytesIO(guardada)).getexif()
+        self.assertEqual((limpio.get(0x0112), dict(limpio.get_ifd(0x8825))), (6, {}))
+
+        # Una imagen diminuta en peso y gigantesca al abrirse se rechaza.
+        bomba = io.BytesIO()
+        Image.new("1", (9000, 9000)).save(bomba, "PNG")
+        bomba.seek(0)
+        r = asistente.post(f"/historial/{pid}/foto", data={"pieza": "13", "imagenes": (bomba, "b.png")},
+                           content_type="multipart/form-data", headers=MISMO)
+        self.assertEqual(r.status_code, 400)
+
+        # Solo el titular borra historia clínica.
+        for ruta in (f"/historial/{hid}/eliminar", f"/historial/imagen/{imagen}/eliminar",
+                     f"/odontograma/{pid}/reiniciar", "/periodontograma/1/eliminar", "/consentimientos/1/eliminar"):
+            self.assertEqual(asistente.post(ruta, data={"paciente_id": pid}, headers=MISMO).status_code, 403, ruta)
+        self.assertEqual(raiz("select count(*) from historial where id=%s", hid)[0][0], 1)
+
+        # Sin Presupuestos ni Recetas no se ve dinero ni recetas en ninguna parte.
+        raiz("insert into tratamientos (clinica_id, paciente_id, descripcion, costo, pieza) "
+             "select clinica_id, id, 'TratamientoSecreto', 987.65, 13 from pacientes where id=%s", pid)
+        raiz("update usuarios set modulos='[\"panel\",\"pacientes\",\"seguimiento\"]' where usuario='asistente'")
+        rutas = (f"/pacientes/{pid}", f"/odontograma/{pid}/pieza/13", "/seguimiento/", "/panel")
+        self.assertIn("987.65", c.get(rutas[0]).get_data(True) + c.get(rutas[1]).get_data(True))
+        for ruta in rutas:
+            r = asistente.get(ruta)
+            self.assertEqual(r.status_code, 200, ruta)
+            for palabra in ("TratamientoSecreto", "987.65", "tab-presupuesto", "tab-recetas", "Saldo pendiente",
+                            "Debe S/", "stock bajo"):
+                self.assertNotIn(palabra, r.get_data(True), ruta)
+        for ruta in (f"/pacientes/{pid}/presupuesto/pdf", "/precios/", "/recetas/", "/caja/", "/equipo/"):
+            self.assertNotEqual(asistente.get(ruta).status_code, 200, ruta)
+        raiz("update usuarios set modulos='[\"pacientes\",\"agenda\",\"presupuestos\"]' where usuario='asistente'")
+
     def test_6_registro_de_cambios(self):
         c = self.entrar("krizdent")
         pid = raiz("select id from pacientes where documento='00000003'")[0][0]

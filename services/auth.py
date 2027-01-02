@@ -13,6 +13,7 @@ su clinica_id es nulo, y el guardia de abajo solo lo deja entrar al panel de
 administración. Así, quien alquila el sistema nunca ve historias clínicas.
 """
 
+import time
 from datetime import date, datetime, timezone
 from functools import wraps
 from hmac import compare_digest
@@ -29,6 +30,9 @@ from services.base import sb
 # PostgreSQL anota en el registro de cambios quién hizo cada uno.
 if hasattr(sb, "quien"):
     sb.quien = lambda: session.get("usuario_id") if has_request_context() else None
+
+# Aunque se use a diario, cada semana hay que volver a escribir la contraseña.
+DURACION_MAXIMA = 7 * 24 * 3600
 
 # Endpoints que se pueden ver sin haber iniciado sesión.
 LIBRES = {"auth.entrar", "publico.inicio", "static"}
@@ -84,6 +88,7 @@ def iniciar_sesion(usuario: dict) -> None:
     session.clear()
     session["usuario_id"] = usuario["id"]
     session["huella"] = huella_de_clave(usuario)
+    session["desde"] = int(time.time())
     session.permanent = True
     _olvidar_cache()
     sb.table("usuarios").update(
@@ -102,7 +107,7 @@ def usuario_actual():
         return g.usuario
     g.usuario = None
     uid = session.get("usuario_id")
-    if uid:
+    if uid and time.time() - session.get("desde", 0) < DURACION_MAXIMA:
         filas = sb.table("usuarios").select("*").eq("id", uid).limit(1).execute().data
         # La huella deja de coincidir cuando cambia la contraseña.
         if (filas and filas[0]["activo"]

@@ -411,6 +411,9 @@
             bootstrap.Modal.getOrCreateInstance(modal).show();
         }
 
+        // Quien no tiene el módulo Presupuestos no ve precios ni la pestaña Cuenta.
+        const veCuenta = Boolean(document.getElementById("tab-presupuesto"));
+
         /** El panel queda debajo del dibujo: se baja hasta él para que se note que abrió. */
         function mostrarPanel() {
             const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -434,7 +437,7 @@
                                 : `Sugerido: ${h.sugerido}, ${soles(h.precio)}`));
                         }
                         fila.appendChild(texto);
-                        if (h.sugerido) {
+                        if (h.sugerido && veCuenta) {
                             const boton = nodo("button", "btn btn-primary btn-sm", "Pasar al presupuesto");
                             boton.type = "button";
                             boton.addEventListener("click", () => window.vincularAPresupuesto(fdi, h.sugerido, h.precio));
@@ -463,12 +466,13 @@
                     volver.type = "button";
                     volver.addEventListener("click", () => svg.scrollIntoView({ behavior: "smooth", block: "center" }));
                     const acciones = nodo("div", "d-flex flex-wrap gap-2");
-                    acciones.append(otro, volver);
+                    if (veCuenta) acciones.append(otro);
+                    acciones.append(volver);
                     cabeza.appendChild(acciones);
                     const cuerpo = nodo("div", "cuerpo");
-                    cuerpo.append(seccion("Estado actual", hallazgos, "Sin nada marcado."),
-                                  seccion("Tratamientos", tratamientos, "Ninguno en el presupuesto."),
-                                  seccion("Cambios", historia, "Sin cambios anotados."));
+                    cuerpo.append(seccion("Estado actual", hallazgos, "Sin nada marcado."));
+                    if (veCuenta) cuerpo.append(seccion("Tratamientos", tratamientos, "Ninguno en el presupuesto."));
+                    cuerpo.append(seccion("Cambios", historia, "Sin cambios anotados."));
                     panel.replaceChildren(cabeza, seccionFotos(fdi, d.fotos), cuerpo);
                     if (bajar) mostrarPanel();
                 })

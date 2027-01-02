@@ -54,10 +54,10 @@
     <dt>Próxima cita</dt>
     <dd>{% if proxima_cita %}{{ proxima_cita.fecha_hora | fecha_hora }}<small>{{ proxima_cita.motivo or '' }}</small>{% else %}Sin agendar{% endif %}</dd>
   </div>
-  <div>
+  {% if ve_cuenta %}<div>
     <dt>{{ 'Saldo a favor' if saldo_pendiente < 0 else 'Saldo pendiente' }}</dt>
     <dd class="{{ 'kd-debe' if saldo_pendiente > 0 }}">S/ {{ '%.2f' | format(saldo_pendiente | abs) }}</dd>
-  </div>
+  </div>{% endif %}
 </dl>
 
 <!-- ================= SECCIONES DE LA FICHA ================= -->
@@ -70,7 +70,8 @@
       ('recetas', 'Recetas', recetas | length),
       ('consentimientos', 'Consentimientos', consentimientos | length),
       ('laboratorio', 'Laboratorio', laboratorio | length),
-      ('citas', 'Citas', citas | length)] %}
+      ('citas', 'Citas', citas | length)]
+      if (clave != 'presupuesto' or ve_cuenta) and (clave != 'recetas' or ve_recetas) %}
     <button class="nav-link {{ 'active' if loop.first }}" id="boton-{{ clave }}" type="button" role="tab"
             data-bs-toggle="pill" data-bs-target="#tab-{{ clave }}" aria-controls="tab-{{ clave }}"
             aria-selected="{{ 'true' if loop.first else 'false' }}">{{ nombre }}{% if cantidad %}<span class="cuenta">{{ cantidad }}</span>{% endif %}</button>
@@ -112,11 +113,11 @@
                         <a href="{{ img.url | url_privada }}" target="_blank" rel="noopener" title="{{ img.nombre_orig }}">
                           <img src="{{ img.url | url_privada }}" alt="{{ img.nombre_orig or 'Imagen clínica' }}" loading="lazy">
                         </a>
-                        <form method="post" action="{{ url_for('historial.eliminar_imagen', imagen_id=img.id) }}"
+                        {% if es_titular %}<form method="post" action="{{ url_for('historial.eliminar_imagen', imagen_id=img.id) }}"
                               onsubmit="return confirm('¿Eliminar esta imagen?')">
                           <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
                           <button class="quitar" type="submit" aria-label="Eliminar imagen" title="Eliminar imagen">✕</button>
-                        </form>
+                        </form>{% endif %}
                         <select class="de-pieza" data-imagen="{{ img.id }}" aria-label="Diente que muestra la imagen">
                           <option value="">Toda la boca</option>
                           {{ opciones_pieza(img.pieza) }}
@@ -131,11 +132,11 @@
                         data-editar-entrada="{{ url_for('historial.editar', entrada_id=e.id) }}"
                         data-fecha="{{ e.fecha }}" data-diagnostico="{{ e.diagnostico or '' }}"
                         data-tratamiento="{{ e.tratamiento or '' }}" data-notas="{{ e.notas or '' }}">Editar</button>
-                <form method="post" action="{{ url_for('historial.eliminar', entrada_id=e.id) }}"
+                {% if es_titular %}<form method="post" action="{{ url_for('historial.eliminar', entrada_id=e.id) }}"
                       onsubmit="return confirm('Se eliminará esta evolución y sus imágenes. ¿Continuar?')">
                   <input type="hidden" name="paciente_id" value="{{ paciente.id }}">
                   <button class="kd-enlace peligro" type="submit">Eliminar</button>
-                </form>
+                </form>{% endif %}
               </div>
             </article>
           {% else %}
@@ -160,9 +161,9 @@
             </span>
             <div class="d-flex align-items-center gap-3">
               <span class="kd-guardado" id="odontograma-aviso"></span>
-              <button class="btn btn-outline-secondary btn-sm" id="odontograma-reiniciar" type="button">
+              {% if es_titular %}<button class="btn btn-outline-secondary btn-sm" id="odontograma-reiniciar" type="button">
                 Reiniciar
-              </button>
+              </button>{% endif %}
             </div>
           </div>
 
@@ -346,10 +347,10 @@
                       <td class="small">{{ h.texto }}</td>
                       <td class="small">{{ h.sugerido }}{% if h.precio is not none %} · S/ {{ "%.2f" | format(h.precio) }}{% endif %}</td>
                       <td class="text-end">
-                        <button class="btn btn-outline-secondary btn-sm" type="button"
+                        {% if ve_cuenta %}<button class="btn btn-outline-secondary btn-sm" type="button"
                                 onclick='vincularAPresupuesto({{ h.pieza }}, {{ h.sugerido | tojson }}, {{ h.precio | tojson }})'>
                           Pasar al presupuesto
-                        </button>
+                        </button>{% endif %}
                       </td>
                     </tr>
                   {% endfor %}
@@ -387,10 +388,10 @@
                       <td class="dato small">{{ p.sitios_supuracion }} sitio(s)</td>
                       <td class="text-end">
                         <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('periodontograma.ver', periodontograma_id=p.id) }}">Ver</a>
-                        <form class="d-inline" method="post" action="{{ url_for('periodontograma.eliminar', periodontograma_id=p.id) }}"
+                        {% if es_titular %}<form class="d-inline" method="post" action="{{ url_for('periodontograma.eliminar', periodontograma_id=p.id) }}"
                               onsubmit="return confirm('¿Eliminar este periodontograma?')">
                           <button class="kd-enlace peligro ms-2" type="submit">Eliminar</button>
-                        </form>
+                        </form>{% endif %}
                       </td>
                     </tr>
                   {% endfor %}
@@ -406,6 +407,7 @@
         </div>
       </div>
 
+      {% if ve_cuenta %}
       <!-- ================= ESTADO DE CUENTA (presupuesto y pagos) ================= -->
       <div class="tab-pane fade" id="tab-presupuesto" role="tabpanel" aria-labelledby="boton-presupuesto">
         <div class="card">
@@ -531,6 +533,9 @@
         </div>
       </div>
 
+      {% endif %}
+
+      {% if ve_recetas %}
       <!-- ================= RECETAS MÉDICAS ================= -->
       <div class="tab-pane fade" id="tab-recetas" role="tabpanel" aria-labelledby="boton-recetas">
         <div class="card">
@@ -566,6 +571,8 @@
         </div>
       </div>
 
+      {% endif %}
+
       <!-- ================= CONSENTIMIENTOS ================= -->
       <div class="tab-pane fade" id="tab-consentimientos" role="tabpanel" aria-labelledby="boton-consentimientos">
         <div class="card">
@@ -585,10 +592,10 @@
                   </div>
                   <div class="d-flex align-items-center gap-2">
                     <a class="btn btn-outline-secondary btn-sm" href="{{ c.firma_url | url_privada }}" target="_blank">Ver firma</a>
-                    <form method="post" action="{{ url_for('consentimientos.eliminar', consentimiento_id=c.id) }}"
+                    {% if es_titular %}<form method="post" action="{{ url_for('consentimientos.eliminar', consentimiento_id=c.id) }}"
                           onsubmit="return confirm('¿Eliminar este consentimiento?')">
                       <button class="kd-enlace peligro" type="submit">Eliminar</button>
-                    </form>
+                    </form>{% endif %}
                   </div>
                 </div>
               {% endfor %}
@@ -1077,7 +1084,7 @@
     formTratamiento.precio.value = elegido.dataset.precio;
     calcularFinal();
   });
-  document.querySelector("[data-tratamiento-nuevo]").addEventListener("click", () => abrirTratamiento("Agregar tratamiento", null, {}));
+  document.querySelector("[data-tratamiento-nuevo]")?.addEventListener("click", () => abrirTratamiento("Agregar tratamiento", null, {}));
   document.querySelectorAll("[data-tratamiento-editar]").forEach(b =>
     b.addEventListener("click", () => abrirTratamiento("Editar tratamiento", b.dataset.tratamientoEditar, b.dataset)));
 

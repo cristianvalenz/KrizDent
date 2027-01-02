@@ -181,6 +181,37 @@ class Pruebas(unittest.TestCase):
         self.assertEqual(a.get("/almacen/").status_code, 200)
         self.assertIn("/entrar", b.get("/almacen/").headers["Location"])
 
+    def test_la_sesion_vence(self):
+        c, _ = self.entrar()
+        self.assertEqual(c.get("/almacen/").status_code, 200)
+        self.assertEqual(modulo_app.app.permanent_session_lifetime.total_seconds(), 12 * 3600)
+        with c.session_transaction() as s:
+            s["desde"] -= 7 * 24 * 3600 + 1
+        self.assertIn("/entrar", c.get("/almacen/").headers["Location"])
+
+    def test_un_enlace_no_cierra_la_sesion(self):
+        c, _ = self.entrar()
+        self.assertEqual(c.get("/salir").status_code, 405)
+        self.assertEqual(c.get("/almacen/").status_code, 200)
+        c.post("/salir", headers=MISMO)
+        self.assertIn("/entrar", c.get("/almacen/").headers["Location"])
+
+    def test_sin_sesion_no_se_abre_nada(self):
+        """Recorre todas las direcciones del sistema sin haber entrado."""
+        c, libres, abiertas = modulo_app.app.test_client(), {"static", "auth.entrar", "auth.salir", "publico.inicio"}, []
+        for regla in modulo_app.app.url_map.iter_rules():
+            if regla.endpoint in libres:
+                continue
+            valores = {a: 1 if "int" in str(regla._converters.get(a).__class__).lower() else "x"
+                       for a in regla.arguments}
+            with modulo_app.app.test_request_context():
+                destino = modulo_app.app.url_for(regla.endpoint, **valores)
+            for metodo in regla.methods & {"GET", "POST"}:
+                r = c.open(destino, method=metodo, headers=MISMO)
+                if r.status_code not in (302, 401) or (r.status_code == 302 and "/entrar" not in r.headers["Location"]):
+                    abiertas.append((metodo, destino, r.status_code))
+        self.assertEqual(abiertas, [])
+
     def test_reglas_de_clave(self):
         for mala in ("12345", "1234567890", "aaaaaaaaaaaa", "ana_1-segura"):
             self.assertTrue(seg.problema_de_clave(mala, "Ana_1"), mala)

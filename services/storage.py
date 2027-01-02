@@ -119,16 +119,51 @@ def borrar_imagen(storage_path: str) -> None:
         pass
 
 
+# Una panorámica digital tiene unos 15 millones de puntos. Un archivo pequeño que
+# se abre en una imagen gigantesca podría dejar sin memoria al servidor.
+PUNTOS_MAXIMOS = 60_000_000
+METADATOS = {"exif", "xmp", "XML:com.adobe.xmp", "photoshop", "comment", "mp"}
+
+
+def _sin_metadatos(contenido: bytes) -> bytes:
+    """
+    Quita lo que la cámara guarda a escondidas: lugar, fecha y modelo del celular.
+    Conserva el giro de la foto. Si no trae nada de eso (las radiografías
+    digitales, casi siempre), el archivo queda idéntico.
+    """
+    with Image.open(io.BytesIO(contenido)) as imagen:
+        if not (METADATOS & set(imagen.info) or getattr(imagen, "text", None)):
+            return contenido
+        formato = "JPEG" if imagen.format == "MPO" else imagen.format
+        limpio = Image.Exif()
+        giro = imagen.getexif().get(0x0112)
+        if giro:
+            limpio[0x0112] = giro
+        opciones = {"exif": limpio} if giro else {}
+        if imagen.info.get("icc_profile"):
+            opciones["icc_profile"] = imagen.info["icc_profile"]
+        if formato != "PNG":
+            opciones["quality"] = "keep" if imagen.format == "JPEG" else 95
+        imagen.load()
+        for clave in METADATOS:
+            imagen.info.pop(clave, None)
+        salida = io.BytesIO()
+        imagen.save(salida, formato, **opciones)
+        return salida.getvalue()
+
+
 def _comprobar_imagen(contenido: bytes, nombre: str) -> None:
     """Abre la imagen de verdad: la extensión del nombre la puede poner cualquiera."""
     try:
         with Image.open(io.BytesIO(contenido)) as imagen:
-            formato = imagen.format
+            formato, puntos = imagen.format, imagen.width * imagen.height
             imagen.verify()
     except Exception as e:
         raise ErrorSubida(f"«{nombre}» no es una imagen válida o está dañada.") from e
     if formato not in ("JPEG", "MPO", "PNG", "WEBP"):
         raise ErrorSubida(f"«{nombre}» tiene un formato no aceptado.")
+    if puntos > PUNTOS_MAXIMOS:
+        raise ErrorSubida(f"«{nombre}» es demasiado grande. Reduce la resolución e inténtalo otra vez.")
 
 
 def _guardar(ruta: str, contenido: bytes, nombre: str) -> str:
@@ -152,6 +187,10 @@ def _leer_subida(archivo, permitidas, por_defecto: str):
         raise ErrorSubida(f"«{nombre}» llegó vacío. Vuelve a seleccionarlo.")
     if ext != ".svg":
         _comprobar_imagen(contenido, nombre)
+        try:
+            contenido = _sin_metadatos(contenido)
+        except Exception as e:
+            raise ErrorSubida(f"«{nombre}» no se pudo leer completa. Vuelve a tomarla o a exportarla.") from e
     return nombre, ext, contenido
 
 

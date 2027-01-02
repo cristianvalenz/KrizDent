@@ -19,7 +19,7 @@ from services.dientes import filas as filas_dentales
 from services.dientes import hallazgos, leer, visibles
 from services.documentos import TIPOS_DOCUMENTO, validar_documento
 from services.historial_pdf import generar_historial_pdf
-from services.auth import contiene, ins, sel, upd
+from services.auth import contiene, ins, puede, sel, upd
 from services.fechas import ahora
 
 
@@ -182,11 +182,14 @@ def detalle(paciente_id):
         .execute().data or []
     )
 
+    # La ficha reúne varias secciones: cada quien ve solo las de sus módulos.
+    ve_cuenta, ve_recetas = puede("presupuestos"), puede("recetas")
+
     recetas = (
         sel("recetas", "*").eq("paciente_id", paciente_id)
         .order("fecha", desc=True).order("id", desc=True)
         .execute().data or []
-    )
+    ) if ve_recetas else []
 
     odontograma, odontograma_caras = leer(paciente_id)
 
@@ -199,11 +202,11 @@ def detalle(paciente_id):
     tratamientos = (
         sel("tratamientos", "*").eq("paciente_id", paciente_id)
         .order("fecha", desc=True).execute().data or []
-    )
+    ) if ve_cuenta else []
     pagos = (
         sel("pagos", "*, tratamientos(descripcion)").eq("paciente_id", paciente_id)
         .order("fecha", desc=True).execute().data or []
-    )
+    ) if ve_cuenta else []
     cuenta = resumen(tratamientos, pagos)
     for t in tratamientos:
         t["precio"], t["rebaja"] = precio_y_rebaja(t)
@@ -246,12 +249,12 @@ def detalle(paciente_id):
     # una a una línea de presupuesto desde el odontograma. Un hallazgo puede
     # estar a nivel de pieza completa (ausente, corona…) o solo en una cara
     # (caries, obturado…) — hay que mirar las dos tablas.
-    precios = catalogo()
+    precios = catalogo() if ve_cuenta else {}
     plan_tratamiento = hallazgos(visibles(paciente, odontograma), visibles(paciente, odontograma_caras), [p for g in precios.values() for p in g])
 
     return render_template(
         "pacientes/detalle.html",
-        paciente=paciente,
+        paciente=paciente, ve_cuenta=ve_cuenta, ve_recetas=ve_recetas,
         citas=citas,
         proxima_cita=proxima_cita,
         entradas=entradas,
@@ -311,12 +314,11 @@ def historial_pdf(paciente_id):
 
     pdf = generar_historial_pdf(paciente, entradas, odontograma, odontograma_caras,
                                 periodontogramas[0] if periodontogramas else None)
-    nombre_archivo = f"historial_{paciente['nombre'].replace(' ', '_')}.pdf"
 
     return Response(
         pdf,
         mimetype="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{nombre_archivo}"'},
+        headers={"Content-Disposition": f'inline; filename="historia-{paciente_id}.pdf"'},
     )
 
 

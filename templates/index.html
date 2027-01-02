@@ -177,7 +177,7 @@
       {% endif %}
     </div>
 
-    <div class="card">
+    {% if ultimos_pacientes is not none %}<div class="card">
       <div class="card-header">Últimos pacientes registrados</div>
       <div class="list-group list-group-flush">
         {% for p in ultimos_pacientes %}
@@ -197,7 +197,7 @@
           </div>
         {% endfor %}
       </div>
-    </div>
+    </div>{% endif %}
   </div>
 </div>
 {% endblock %}

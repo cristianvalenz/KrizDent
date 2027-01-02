@@ -20,7 +20,7 @@ from services.constantes import (ARCADAS, CARAS_PIEZA, ENDODONCIA, ESTADOS_CARA,
 from services.dientes import (PIEZAS_VALIDAS, filas, fotos, hallazgos,
                               historia, leer, permanentes)
 from services.fechas import hoy
-from services.auth import dele, ins, sel, upd, ups
+from services.auth import dele, ins, puede, requiere_titular, sel, upd, ups
 
 
 bp = Blueprint("odontograma", __name__, url_prefix="/odontograma")
@@ -39,10 +39,12 @@ def ver_pieza(paciente_id, pieza):
         abort(404)
     piezas, caras = leer(paciente_id)
     clave = str(pieza)
-    precios = sel("precios", "nombre, precio").eq("activo", True).execute().data or []
+    precios = (sel("precios", "nombre, precio").eq("activo", True).execute().data or []
+               ) if puede("presupuestos") else []
     tratamientos = (sel("tratamientos", "descripcion, costo, fecha, estado")
                     .eq("paciente_id", paciente_id).eq("pieza", pieza)
-                    .order("fecha", desc=True).order("id", desc=True).execute().data or [])
+                    .order("fecha", desc=True).order("id", desc=True).execute().data or []
+                    ) if puede("presupuestos") else []
     return jsonify({
         "hallazgos": hallazgos({clave: piezas.get(clave, {})}, {clave: caras.get(clave, {})},
                                precios, solo_pendientes=False),
@@ -195,6 +197,7 @@ def guardar_cara(paciente_id):
 
 
 @bp.route("/<int:paciente_id>/reiniciar", methods=["POST"])
+@requiere_titular
 def reiniciar(paciente_id):
     """Deja todas las piezas y caras en 'sano' borrando los registros del paciente."""
     dele("odontograma").eq("paciente_id", paciente_id).execute()

@@ -4,7 +4,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from services.auth import ins, sel, upd
+from services.auth import ins, puede, sel, upd
 from services.constantes import MOTIVOS_CONTACTO
 from services.fechas import hoy
 from services.seguimiento import MESES_SIN_VENIR, listas
@@ -14,7 +14,8 @@ bp = Blueprint("seguimiento", __name__, url_prefix="/seguimiento")
 
 @bp.route("/")
 def index():
-    return render_template("seguimiento/index.html", listas=listas(), motivos=MOTIVOS_CONTACTO,
+    motivos = {c: n for c, n in MOTIVOS_CONTACTO.items() if c != "saldo" or puede("presupuestos")}
+    return render_template("seguimiento/index.html", listas=listas(), motivos=motivos,
                            meses=MESES_SIN_VENIR)
 
 

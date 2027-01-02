@@ -92,7 +92,7 @@ def entrar():
     return render_template("auth/entrar.html", usuario="", siguiente=siguiente)
 
 
-@bp.route("/salir", methods=["POST", "GET"])
+@bp.route("/salir", methods=["POST"])
 def salir():
     cerrar_sesion()
     flash("Sesión cerrada.", "info")

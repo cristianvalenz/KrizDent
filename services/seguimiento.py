@@ -2,7 +2,7 @@
 
 from datetime import date, datetime, timedelta
 
-from services.auth import clinica_actual, sel
+from services.auth import clinica_actual, puede, sel
 from services.fechas import LIMA, hoy
 from services.filtros import fecha as texto_fecha
 from services.filtros import hora as texto_hora
@@ -84,11 +84,11 @@ def listas() -> dict:
                                              f"{texto_fecha(c['fecha'])} · {c['motivo']}"),
                                       "control_id": c["id"], "vencido": c["fecha"] < hoy_.isoformat()})
 
-    # Saldos.
-    saldo = {}
-    for t in sel("tratamientos", "paciente_id, costo, estado").neq("estado", "cancelado").execute().data or []:
+    # Saldos, solo para quien puede ver las cuentas.
+    saldo, ve_cuenta = {}, puede("presupuestos")
+    for t in sel("tratamientos", "paciente_id, costo, estado").neq("estado", "cancelado").execute().data or [] if ve_cuenta else []:
         saldo[t["paciente_id"]] = saldo.get(t["paciente_id"], 0) + float(t["costo"])
-    for p in sel("pagos", "paciente_id, monto").eq("anulado", False).execute().data or []:
+    for p in sel("pagos", "paciente_id, monto").eq("anulado", False).execute().data or [] if ve_cuenta else []:
         saldo[p["paciente_id"]] = saldo.get(p["paciente_id"], 0) - float(p["monto"])
     for pid, debe in sorted(saldo.items(), key=lambda x: -x[1]):
         if pid in pacientes and round(debe, 2) > 0:
