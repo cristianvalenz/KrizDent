@@ -207,6 +207,8 @@ def registrar_seguridad(app) -> None:
         cab.setdefault("X-Frame-Options", "SAMEORIGIN")
         cab.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         cab.setdefault("Content-Security-Policy",
+                       "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                       "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
                        "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'")
         if request.is_secure:
             cab.setdefault("Strict-Transport-Security", "max-age=31536000")

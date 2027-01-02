@@ -63,10 +63,9 @@
     --kd-accion:     #1B6E8C;
     --kd-accion-alt: #155971;
 
-    --kd-radio: 10px;
-    /* Sombra corta y definida: en una interfaz clínica lee como precisión,
-       no como tarjeta flotante. */
-    --kd-sombra: 0 1px 2px rgba(22, 35, 46, .05), 0 3px 10px rgba(22, 35, 46, .04);
+    --kd-radio: 6px;
+    /* Sin sombras: las hojas se separan con una línea, como en papel. */
+    --kd-sombra: none;
 }
 
 /* Tema oscuro: solo cuando el usuario lo pide con el botón. El claro es el
@@ -111,7 +110,6 @@
     --kd-fondo-espera: #33291A;
     --kd-texto-espera: #D9B94A;
 
-    --kd-sombra: 0 1px 2px rgba(0,0,0,.34), 0 3px 10px rgba(0,0,0,.28);
 }
 
 /* ---------------------------------------------------------------------
@@ -191,10 +189,8 @@ h1, h2, h3, h4, h5, .titulo {
     letter-spacing: -.015em;
 }
 
-/* Los datos duros (números de pieza, fechas, documentos) van en monoespaciada:
-   se leen en columna y no bailan al cambiar de valor. */
+/* Cifras de ancho parejo: se leen en columna y no bailan al cambiar de valor. */
 .dato, .mono, td.dato {
-    font-family: "IBM Plex Mono", ui-monospace, monospace;
     font-variant-numeric: tabular-nums;
 }
 
@@ -202,67 +198,59 @@ a { color: var(--kd-clinico); }
 a:hover { color: var(--kd-clinico-alt); }
 
 /* ---------- Barra lateral ---------- */
+/* Tres partes en columna: marca, menú y cuenta. Si la ventana es baja, solo el
+   menú se desplaza; la cuenta nunca queda encima de las opciones. */
 .kd-sidebar {
-    background: var(--kd-tinta);
-    color: #C6D3DA;
-    width: 232px;
-    min-height: 100vh;
+    background: var(--kd-esmalte);
+    color: var(--kd-texto);
+    border-right: 1px solid var(--kd-mineral);
+    width: 224px;
+    height: 100vh; height: 100dvh;
     position: fixed;
     top: 0; left: 0;
-    padding: 22px 14px;
+    display: flex; flex-direction: column;
     z-index: 1040;
 }
 
 .kd-marca {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: #fff;
-    font-size: 1.22rem;
-    font-weight: 700;
-    letter-spacing: -.02em;
+    flex: none;
+    display: flex; align-items: center; gap: 10px;
+    padding: 18px 18px 16px;
+    color: var(--kd-texto);
+    font-size: 1.1rem; font-weight: 600; line-height: 1.25;
     text-decoration: none;
-    padding: 0 8px 20px;
 }
-.kd-marca:hover { color: #fff; }
-.kd-marca-logo { width: 32px; height: 32px; object-fit: contain; flex: 0 0 32px; }
-.kd-marca small {
-    display: block;
-    font-family: "IBM Plex Mono", monospace;
-    font-size: .58rem;
-    font-weight: 400;
-    letter-spacing: .16em;
-    text-transform: uppercase;
-    color: #7E93A0;
-}
+.kd-marca:hover { color: var(--kd-texto); }
+.kd-marca-logo { width: 34px; height: 34px; object-fit: contain; flex: 0 0 34px; }
+.kd-marca small { display: block; font-size: .78rem; font-weight: 400; color: var(--kd-texto-2); }
 
+.kd-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 0 10px; scrollbar-width: thin; }
 .kd-nav a {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    padding: 9px 12px;
-    margin-bottom: 3px;
-    border-radius: 8px;
-    color: #C6D3DA;
-    text-decoration: none;
+    display: flex; align-items: center; gap: 11px;
+    padding: 9px 18px 9px 15px;
+    border-left: 3px solid transparent;
+    color: var(--kd-texto-2);
     font-weight: 500;
-    transition: background .15s, color .15s;
+    text-decoration: none;
 }
-.kd-nav a:hover { background: rgba(255,255,255,.07); color: #fff; }
-.kd-nav a.activo { background: #1B6E8C; color: #fff; }
+.kd-nav a:hover { background: var(--kd-hover); color: var(--kd-texto); }
+.kd-nav a.activo {
+    border-left-color: var(--kd-clinico);
+    background: var(--kd-clinico-suave);
+    color: var(--kd-clinico-alt);
+}
+.kd-nav a:focus-visible { outline: 2px solid var(--kd-clinico); outline-offset: -2px; }
 .kd-nav a svg { flex: 0 0 18px; }
+@media (max-height: 640px) { .kd-nav a { padding-top: 6px; padding-bottom: 6px; } }
 
 .kd-sidebar-pie {
-    position: absolute;
-    bottom: 18px; left: 14px; right: 14px;
-    font-size: .72rem;
-    color: #66798A;
-    border-top: 1px solid rgba(255,255,255,.08);
-    padding-top: 12px;
+    flex: none;
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--kd-mineral);
 }
 
 /* ---------- Contenido ---------- */
-.kd-contenido { margin-left: 232px; padding: 26px 30px 60px; }
+.kd-contenido { margin-left: 224px; padding: 26px 30px 60px; }
 
 .kd-encabezado {
     display: flex;
@@ -276,12 +264,9 @@ a:hover { color: var(--kd-clinico-alt); }
 .kd-encabezado .subtitulo { color: var(--kd-texto-2); font-size: .87rem; margin: 3px 0 0; }
 
 .kd-eyebrow {
-    font-family: "IBM Plex Mono", monospace;
-    font-size: .66rem;
-    letter-spacing: .17em;
-    text-transform: uppercase;
-    color: var(--kd-texto-3);
-    margin-bottom: 3px;
+    font-size: .82rem;
+    color: var(--kd-texto-2);
+    margin-bottom: 2px;
 }
 
 /* ---------- Tarjetas ---------- */
@@ -302,18 +287,15 @@ a:hover { color: var(--kd-clinico-alt); }
 /* Tarjetas de cifra del panel */
 .kd-cifra { padding: 18px; }
 .kd-cifra .valor {
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 2.1rem;
+    font-size: 1.9rem;
     font-weight: 600;
     line-height: 1;
-    letter-spacing: -.03em;
+    font-variant-numeric: tabular-nums;
 }
 .kd-cifra .rotulo {
-    font-size: .78rem;
+    font-size: .86rem;
     color: var(--kd-texto-2);
     margin-top: 6px;
-    text-transform: uppercase;
-    letter-spacing: .06em;
 }
 .kd-cifra.acento-rojo .valor  { color: var(--kd-lesion); }
 .kd-cifra.acento-azul .valor  { color: var(--kd-clinico); }
@@ -327,7 +309,7 @@ a:hover { color: var(--kd-clinico-alt); }
     background: var(--kd-clinico-suave);
     color: var(--kd-clinico);
     display: flex; align-items: center; justify-content: center;
-    font-family: "IBM Plex Mono", monospace;
+    font-family: "Instrument Sans", system-ui, sans-serif;
     font-size: .8rem;
     font-weight: 600;
 }
@@ -337,20 +319,17 @@ a:hover { color: var(--kd-clinico-alt); }
 .table { --bs-table-bg: transparent; margin-bottom: 0; }
 .table > :not(caption) > * > * { padding: 11px 14px; }
 .table thead th {
-    font-family: "IBM Plex Mono", monospace;
-    font-size: .68rem;
-    letter-spacing: .1em;
-    text-transform: uppercase;
-    color: var(--kd-texto-3);
+    font-size: .8rem;
+    color: var(--kd-texto-2);
     font-weight: 500;
     border-bottom: 1px solid var(--kd-mineral);
 }
 .table tbody tr { border-bottom: 1px solid var(--kd-linea-suave); }
-.table tbody tr:last-child { border-bottom: none; }
+.table tbody tr:last-child { border-bottom-color: transparent; }
 .table-hover tbody tr:hover { background: var(--kd-hover); }
 
 /* ---------- Botones ---------- */
-.btn { border-radius: 8px; font-weight: 500; }
+.btn { border-radius: 5px; font-weight: 500; }
 .btn-primary {
     background: var(--kd-accion);
     border-color: var(--kd-accion);
@@ -375,38 +354,28 @@ a:hover { color: var(--kd-clinico-alt); }
 
 /* ---------- Estados de cita ---------- */
 .kd-estado {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: .74rem;
-    font-weight: 600;
-    padding: 3px 10px;
-    border-radius: 999px;
-    text-transform: uppercase;
-    letter-spacing: .04em;
+    display: inline-block;
+    font-size: .8rem;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 4px;
 }
-.kd-estado::before {
-    content: "";
-    width: 6px; height: 6px;
-    border-radius: 50%;
-    background: currentColor;
-}
+.kd-estado::first-letter { text-transform: uppercase; }
 .estado-pendiente  { background: var(--kd-fondo-espera); color: var(--kd-texto-espera); }
 .estado-completada { background: var(--kd-fondo-ok); color: var(--kd-verde); }
 .estado-cancelada  { background: var(--kd-fondo-alerta); color: var(--kd-lesion); }
 
 /* ---------- Formularios ---------- */
 .form-label {
-    font-size: .78rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: .05em;
-    color: var(--kd-texto-2);
+    font-size: .86rem;
+    font-weight: 500;
+    color: var(--kd-texto);
     margin-bottom: 5px;
 }
 .form-control, .form-select {
-    border-radius: 8px;
-    border-color: var(--kd-mineral);
+    border-radius: 5px;
+    border-color: var(--kd-borde-2);
+    background-color: var(--kd-esmalte);
     padding: 9px 12px;
     font-size: .94rem;
 }
@@ -473,7 +442,7 @@ a:hover { color: var(--kd-clinico-alt); }
     stroke-width: 2.6;
 }
 .diente .numero-pieza {
-    font-family: "IBM Plex Mono", monospace;
+    font-family: "Instrument Sans", system-ui, sans-serif;
     font-size: 11px;
     fill: var(--kd-texto-3);
     text-anchor: middle;
@@ -537,10 +506,10 @@ a:hover { color: var(--kd-clinico-alt); }
 .diente .perno-cabeza { fill: var(--kd-papel-texto); }
 
 .kd-cuadrante-rotulo {
-    font-family: "IBM Plex Mono", monospace;
+    font-family: "Instrument Sans", system-ui, sans-serif;
     font-size: 9.5px;
     font-weight: 500;
-    letter-spacing: .1em;
+
     fill: var(--kd-texto-3);
     text-anchor: middle;
     user-select: none;
@@ -551,28 +520,18 @@ a:hover { color: var(--kd-clinico-alt); }
    Los grupos separan el alcance del pincel (una cara, la pieza entera, el perno). */
 .kd-barra-pincel {
     display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 12px 18px;
+    flex-direction: column;
+    gap: 9px;
     padding: 12px 14px;
     background: var(--kd-porcelana);
     border: 1px solid var(--kd-mineral);
     border-radius: var(--kd-radio);
 }
 .kd-pincel-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 9px; }
-.kd-pincel-grupo + .kd-pincel-grupo {
-    border-left: 1px solid var(--kd-mineral);
-    padding-left: 18px;
-}
 .kd-pincel-titulo {
-    font-family: "IBM Plex Mono", monospace;
-    font-size: .6rem;
-    letter-spacing: .14em;
-    text-transform: uppercase;
-    color: var(--kd-texto-3);
-}
-@media (max-width: 767px) {
-    .kd-pincel-grupo + .kd-pincel-grupo { border-left: 0; padding-left: 0; }
+    flex: 0 0 96px;
+    font-size: .8rem;
+    color: var(--kd-texto-2);
 }
 
 .kd-paleta { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -582,8 +541,8 @@ a:hover { color: var(--kd-clinico-alt); }
     gap: 6px;
     border: 1.5px solid var(--kd-mineral);
     background: var(--kd-esmalte);
-    border-radius: 999px;
-    padding: 5px 12px 5px 7px;
+    border-radius: 5px;
+    padding: 5px 11px 5px 7px;
     font-size: .8rem;
     font-weight: 500;
     cursor: pointer;
@@ -633,29 +592,101 @@ a:hover { color: var(--kd-clinico-alt); }
 }
 .kd-firma-caja canvas { display: block; width: 100%; height: 220px; cursor: crosshair; }
 
-/* Pestañas de la ficha del paciente (sub-navegación tipo Dentalink) */
+/* =====================================================================
+   FICHA DEL PACIENTE
+   Una sola hoja: datos arriba, pestañas de archivador y la sección abierta.
+   ===================================================================== */
+.kd-ficha-cabecera {
+    display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+    gap: 12px 24px;
+    margin-bottom: 14px;
+}
+.kd-ficha-cabecera h1 { font-size: 1.6rem; margin: 0; line-height: 1.2; }
+.kd-ficha-cabecera .kd-contacto { color: var(--kd-texto-2); font-size: .9rem; margin: 4px 0 0; }
+.kd-contacto > span + span::before { content: "·"; margin: 0 7px; color: var(--kd-borde-3); }
+
+/* Lo que se mira antes de sentar al paciente */
+.kd-datos-clave {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    margin: 0 0 18px;
+    background: var(--kd-esmalte);
+    border: 1px solid var(--kd-mineral); border-radius: var(--kd-radio);
+    overflow: hidden;
+}
+.kd-datos-clave > div {
+    padding: 11px 16px;
+    border: solid var(--kd-mineral); border-width: 1px 0 0 1px;
+    margin: -1px 0 0 -1px;
+}
+.kd-datos-clave dt { font-size: .8rem; font-weight: 400; color: var(--kd-texto-2); }
+.kd-datos-clave dd { margin: 1px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kd-datos-clave.cifras dd { font-size: 1.5rem; line-height: 1.3; }
+.kd-datos-clave dd small { display: block; font-weight: 400; font-size: .8rem; color: var(--kd-texto-2); }
+.kd-datos-clave .alerta { background: var(--kd-fondo-alerta); }
+.kd-datos-clave .alerta dt, .kd-datos-clave .alerta dd { color: var(--kd-lesion); }
+.kd-debe { color: var(--kd-lesion); }
+
 .kd-tabs-paciente {
-    position: sticky;
-    top: 16px;
+    flex-wrap: nowrap; gap: 2px;
+    overflow-x: auto; scrollbar-width: none;
+    position: relative; z-index: 1;
+    margin-bottom: -1px;
 }
+.kd-tabs-paciente::-webkit-scrollbar { display: none; }
 .kd-tabs-paciente .nav-link {
-    text-align: left;
+    flex: none;
+    padding: 9px 14px;
+    border: 1px solid transparent; border-bottom-color: var(--kd-mineral);
+    border-radius: var(--kd-radio) var(--kd-radio) 0 0;
+    background: none;
     color: var(--kd-texto-2);
-    font-size: .86rem;
-    font-weight: 500;
-    border-radius: 8px;
-    padding: 9px 12px;
-    margin-bottom: 2px;
+    font-size: .92rem; font-weight: 500;
+    white-space: nowrap;
 }
-.kd-tabs-paciente .nav-link:hover { background: var(--kd-hover); color: var(--kd-texto); }
-/* Azul fijo, no el token: en tema oscuro el azul se aclara y el blanco
-   encima perdería contraste. */
+.kd-tabs-paciente .nav-link:hover { color: var(--kd-texto); background: var(--kd-banda); }
 .kd-tabs-paciente .nav-link.active {
-    background: #1B6E8C;
-    color: #fff;
+    background: var(--kd-esmalte);
+    border-color: var(--kd-mineral); border-bottom-color: var(--kd-esmalte);
+    box-shadow: inset 0 3px 0 var(--kd-clinico);
+    color: var(--kd-texto); font-weight: 600;
 }
-@media (max-width: 991px) {
-    .kd-tabs-paciente { position: static; flex-direction: row !important; flex-wrap: wrap; }
+.kd-tabs-paciente .nav-link:focus-visible { box-shadow: inset 0 0 0 2px var(--kd-clinico); }
+.kd-tabs-paciente .cuenta { margin-left: 5px; font-weight: 400; color: var(--kd-texto-3); font-variant-numeric: tabular-nums; }
+.kd-hojas > .tab-pane > .card:first-child { border-top-left-radius: 0; }
+.kd-hojas .card-header { font-size: 1.02rem; padding: 14px 18px; }
+@media (min-width: 992px) { .kd-hojas { min-height: 46vh; } }
+
+/* Evoluciones: la fecha en su propia columna, como en la historia en papel */
+.kd-evolucion {
+    display: grid; grid-template-columns: 112px minmax(0, 1fr) auto;
+    gap: 4px 20px;
+    padding: 16px 18px;
+    border-top: 1px solid var(--kd-linea-suave);
+}
+.kd-evolucion:first-child { border-top: 0; }
+.kd-evolucion time { color: var(--kd-texto-2); font-variant-numeric: tabular-nums; }
+.kd-evolucion h3 { font-size: 1rem; margin: 0; }
+.kd-evolucion p { margin: 4px 0 0; max-width: 72ch; }
+.kd-evolucion .notas { color: var(--kd-texto-2); white-space: pre-line; }
+.kd-evolucion .acciones { display: flex; gap: 14px; align-items: flex-start; }
+.kd-evolucion .acciones form { display: flex; }
+.kd-enlace {
+    border: 0; background: none; padding: 0;
+    color: var(--kd-texto-2); font-size: .84rem; text-decoration: none;
+}
+.kd-enlace:hover { color: var(--kd-texto); text-decoration: underline; }
+.kd-enlace.peligro:hover { color: var(--kd-lesion); }
+
+/* Cuenta del paciente: tres importes en una línea */
+.kd-importes { display: flex; flex-wrap: wrap; gap: 10px 40px; margin: 0; padding: 16px 18px; }
+.kd-importes dt { font-size: .84rem; font-weight: 400; color: var(--kd-texto-2); }
+.kd-importes dd { margin: 0; font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 640px) {
+    .kd-evolucion { grid-template-columns: minmax(0, 1fr) auto; }
+    .kd-evolucion time { grid-column: 1; }
+    .kd-evolucion .acciones { grid-column: 2; grid-row: 1; }
+    .kd-evolucion .cuerpo { grid-column: 1 / -1; }
 }
 
 /* =====================================================================
@@ -678,8 +709,8 @@ a:hover { color: var(--kd-clinico-alt); }
     background: var(--kd-papel);
     padding: 1px 10px 1px 0;
     text-align: right; white-space: nowrap;
-    font-size: .58rem; font-weight: 600; letter-spacing: .03em;
-    text-transform: uppercase; color: var(--kd-texto-3);
+    font-size: .58rem; font-weight: 600;
+ color: var(--kd-texto-3);
 }
 .kd-pg-rotulo-cara { color: var(--kd-clinico); }
 
@@ -689,12 +720,12 @@ a:hover { color: var(--kd-clinico-alt); }
 .kd-pg-arcada th {
     padding: 14px 0 4px;
     text-align: center; color: var(--kd-clinico);
-    font-size: .7rem; font-weight: 700; letter-spacing: .16em;
+    font-size: .7rem; font-weight: 700;
     border-bottom: 2px solid var(--kd-clinico);
 }
 .kd-pg-piezas th {
     padding: 5px 2px;
-    font: 600 .7rem "IBM Plex Mono", monospace; color: var(--kd-clinico);
+    font: 600 .7rem "Instrument Sans", system-ui, sans-serif; color: var(--kd-clinico);
 }
 
 /* Trío de sitios: mesial · central · distal */
@@ -703,7 +734,7 @@ a:hover { color: var(--kd-clinico-alt); }
     height: 17px; padding: 0;
     border: 1px solid var(--kd-mineral); border-radius: 2px;
     background: var(--kd-papel); color: var(--kd-papel-texto);
-    font: 9px "IBM Plex Mono", monospace; text-align: center;
+    font: 9px "Instrument Sans", system-ui, sans-serif; text-align: center;
 }
 .kd-pg-mini { width: 17px; }
 .kd-pg-caja { width: 34px; }
@@ -753,7 +784,7 @@ a:hover { color: var(--kd-clinico-alt); }
 .kd-calendario td { width: 14.28%; height: 108px; vertical-align: top; padding: 6px; }
 .kd-calendario .kd-dia-fuera { background: var(--kd-suave); color: var(--kd-texto-3); }
 .kd-calendario .kd-dia-hoy { background: var(--kd-clinico-suave); }
-.kd-dia-numero { font-family: "IBM Plex Mono", monospace; font-size: .78rem; margin-bottom: 4px; }
+.kd-dia-numero { font-family: "Instrument Sans", system-ui, sans-serif; font-size: .78rem; margin-bottom: 4px; }
 .kd-dia-cita {
     display: block;
     font-size: .68rem;
@@ -801,26 +832,6 @@ a:hover { color: var(--kd-clinico-alt); }
     padding: 0;
 }
 
-/* ---------- Línea de tiempo del historial ---------- */
-.kd-timeline { position: relative; padding-left: 26px; }
-.kd-timeline::before {
-    content: "";
-    position: absolute;
-    left: 6px; top: 6px; bottom: 6px;
-    width: 2px;
-    background: var(--kd-mineral);
-}
-.kd-evento { position: relative; padding-bottom: 22px; }
-.kd-evento::before {
-    content: "";
-    position: absolute;
-    left: -25px; top: 6px;
-    width: 11px; height: 11px;
-    border-radius: 50%;
-    background: var(--kd-esmalte);
-    border: 2.5px solid var(--kd-clinico);
-}
-
 /* ---------- Responsivo ---------- */
 /* ---------------------------------------------------------------------
    En móvil la barra lateral se convierte en una cabecera: marca y cuenta
@@ -834,9 +845,10 @@ a:hover { color: var(--kd-clinico-alt); }
         position: sticky; top: 0;
         display: flex; flex-wrap: wrap; align-items: center;
         gap: 8px 10px;
-        width: 100%;
-        min-height: auto;
-        padding: 10px 14px;
+        flex-direction: row;
+        width: 100%; height: auto;
+        padding: 10px 14px 0;
+        border-right: 0; border-bottom: 1px solid var(--kd-mineral);
     }
     .kd-marca { order: 1; padding: 0; font-size: 1.05rem; }
     .kd-marca-logo, .kd-marca-inicial { width: 28px; height: 28px; flex-basis: 28px; }
@@ -846,7 +858,7 @@ a:hover { color: var(--kd-clinico-alt); }
         position: static; inset: auto;
         display: flex; align-items: center; gap: 6px;
         margin-left: auto;
-        padding-top: 0;
+        padding: 0;
         border-top: 0;
     }
     .kd-tema {
@@ -859,21 +871,25 @@ a:hover { color: var(--kd-clinico-alt); }
     .kd-salir {
         width: auto; margin: 0;
         padding: 7px 10px;
-        border: 1px solid rgba(255,255,255,.14);
-        border-radius: 8px;
+        border: 1px solid var(--kd-mineral);
+        border-radius: 5px;
         white-space: nowrap;
     }
 
     .kd-nav {
-        order: 3;
+        order: 3; flex: 0 0 100%;
         display: flex; gap: 4px;
         width: 100%;
-        overflow-x: auto;
-        padding-bottom: 2px;
+        overflow-x: auto; overflow-y: hidden;
+        padding: 0;
         scrollbar-width: none;
     }
     .kd-nav::-webkit-scrollbar { display: none; }
-    .kd-nav a { white-space: nowrap; padding: 7px 12px; margin-bottom: 0; }
+    .kd-nav a, .kd-nav a.activo {
+        white-space: nowrap; padding: 8px 10px;
+        border-left: 0; border-bottom: 3px solid transparent; background: none;
+    }
+    .kd-nav a.activo { border-bottom-color: var(--kd-clinico); }
 
     .kd-contenido { margin-left: 0; padding: 18px 16px 50px; }
     .kd-encabezado h1 { font-size: 1.25rem; }
@@ -1024,8 +1040,8 @@ a:hover { color: var(--kd-clinico-alt); }
 .kd-acceso-marca strong { display: block; font-size: 1.16rem; letter-spacing: -.02em; }
 .kd-acceso-marca small {
     display: block;
-    font-family: "IBM Plex Mono", monospace;
-    font-size: .58rem; letter-spacing: .16em; text-transform: uppercase;
+    font-family: "Instrument Sans", system-ui, sans-serif;
+    font-size: .58rem;
     color: var(--kd-texto-3);
 }
 .kd-acceso-pie { margin-top: 14px; font-size: .78rem; color: var(--kd-texto-3); text-align: center; }
@@ -1037,34 +1053,33 @@ a:hover { color: var(--kd-clinico-alt); }
 }
 
 /* Ficha del usuario al pie de la barra lateral */
-.kd-sidebar-pie { padding-top: 12px; }
 .kd-cuenta {
     display: flex; align-items: center; gap: 9px;
-    text-decoration: none; color: #C6D3DA;
+    text-decoration: none; color: var(--kd-texto);
     padding: 6px 4px; border-radius: 8px;
     transition: background .15s;
 }
-.kd-cuenta:hover { background: rgba(255,255,255,.07); color: #fff; }
+.kd-cuenta:hover { background: var(--kd-hover); color: var(--kd-texto); }
 .kd-cuenta-inicial {
     flex: 0 0 30px; width: 30px; height: 30px;
     display: flex; align-items: center; justify-content: center;
     border-radius: 50%;
     background: #1B6E8C; color: #fff;
-    font-family: "IBM Plex Mono", monospace; font-size: .7rem; font-weight: 600;
+    font-family: "Instrument Sans", system-ui, sans-serif; font-size: .7rem; font-weight: 600;
 }
 .kd-cuenta-datos { min-width: 0; }
 .kd-cuenta-datos strong {
-    display: block; font-size: .8rem; font-weight: 600; color: #fff;
+    display: block; font-size: .86rem; font-weight: 600; color: var(--kd-texto);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.kd-cuenta-datos small { display: block; font-size: .68rem; color: #7E93A0; }
+.kd-cuenta-datos small { display: block; font-size: .78rem; color: var(--kd-texto-2); }
 .kd-salir {
     width: 100%; margin-top: 6px;
     border: 0; background: none;
-    color: #66798A; font-size: .72rem; text-align: left;
+    color: var(--kd-texto-2); font-size: .84rem; text-align: left;
     padding: 4px 6px; border-radius: 6px;
 }
-.kd-salir:hover { color: #fff; background: rgba(255,255,255,.06); }
+.kd-salir:hover { color: var(--kd-texto); background: var(--kd-hover); }
 
 /* Casilla con etiqueta, para elegir módulos */
 .kd-modulos-check { display: flex; flex-wrap: wrap; gap: 6px 10px; }
@@ -1107,7 +1122,7 @@ a:hover { color: var(--kd-clinico-alt); }
     display: flex; align-items: center; justify-content: center;
     border-radius: 8px;
     background: var(--kd-clinico); color: #fff;
-    font-family: "IBM Plex Mono", monospace;
+    font-family: "Instrument Sans", system-ui, sans-serif;
     font-size: .72rem; font-weight: 600; letter-spacing: -.02em;
 }
 .kd-marca > span:last-child {
@@ -1124,8 +1139,8 @@ a:hover { color: var(--kd-clinico-alt); }
     background: var(--kd-clinico); color: #fff;
 }
 .kd-acceso-marca small {
-    font-family: "IBM Plex Mono", monospace;
-    font-size: .6rem; letter-spacing: .14em; text-transform: uppercase;
+    font-family: "Instrument Sans", system-ui, sans-serif;
+    font-size: .6rem;
     color: var(--kd-texto-3);
 }
 
@@ -1139,7 +1154,7 @@ a:hover { color: var(--kd-clinico-alt); }
 }
 .kd-logo-previa img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .kd-logo-previa span {
-    font-family: "IBM Plex Mono", monospace;
+    font-family: "Instrument Sans", system-ui, sans-serif;
     font-size: 1.05rem; font-weight: 600; color: var(--kd-clinico);
 }
 
@@ -1165,7 +1180,7 @@ a:hover { color: var(--kd-clinico-alt); }
 }
 .kd-barra small {
     margin-top: 5px;
-    font-family: "IBM Plex Mono", monospace;
+    font-family: "Instrument Sans", system-ui, sans-serif;
     font-size: .62rem; color: var(--kd-texto-3);
 }
 
@@ -1197,19 +1212,17 @@ a:hover { color: var(--kd-clinico-alt); }
 .kd-tema {
     display: flex; align-items: center; gap: 9px;
     width: 100%;
-    margin-bottom: 10px; padding: 7px 6px;
+    margin-bottom: 4px; padding: 4px;
     border: 0; border-radius: 8px;
-    background: none; color: #8FA3B0;
-    font: 500 .76rem/1 "Instrument Sans", system-ui, sans-serif;
+    background: none; color: var(--kd-texto-2);
+    font: 500 .84rem/1 "Instrument Sans", system-ui, sans-serif;
     text-align: left; cursor: pointer;
     transition: background .15s, color .15s;
 }
-.kd-tema:hover { background: rgba(255,255,255,.07); color: #fff; }
+.kd-tema:hover { background: var(--kd-hover); color: var(--kd-texto); }
 .kd-tema-icono {
     flex: 0 0 26px; width: 26px; height: 26px;
     display: flex; align-items: center; justify-content: center;
-    border-radius: 7px;
-    background: rgba(255,255,255,.07);
 }
 /* Se muestra el icono del tema al que se VA a cambiar, no el actual */
 .kd-icono-luna { display: block; }
@@ -1232,3 +1245,4 @@ a:hover { color: var(--kd-clinico-alt); }
 }
 .kd-borde-alerta { border-color: var(--kd-borde-alerta) !important; }
 .kd-texto-espera { color: var(--kd-texto-espera); }
+.list-group-item { background: var(--kd-esmalte); color: var(--kd-texto); }

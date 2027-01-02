@@ -51,6 +51,7 @@ def setUpModule():
         with psycopg.connect(dbname=BASE, **ADMIN) as con:
             pb.crear_tablas(con)
             pb.cargar_demo(con)
+            pb.cargar_recetas_demo(con)
     os.environ.update(DATABASE_URL=f"postgresql://{pb.USUARIO_APP}:clave-de-prueba@localhost:{PUERTO}/{BASE}",
                       SECRET_KEY="x1" * 20, FLASK_DEBUG="1", PROXY_CONFIABLE="0", CARPETA_ARCHIVOS=CARPETA)
     import app as modulo

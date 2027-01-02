@@ -109,14 +109,13 @@ def index():
         .execute().data or []
     )
 
-    # Distribución de piezas con hallazgos, para la barra del panel.
-    piezas = (
-        sel("odontograma", "estado").neq("estado", "sano")
+    # Piezas con caries: la caries se marca por cara, y una pieza con varias
+    # caras afectadas cuenta una sola vez.
+    con_caries = (
+        sel("odontograma_caras", "paciente_id, pieza").eq("estado", "caries")
         .execute().data or []
     )
-    resumen_piezas = {}
-    for p in piezas:
-        resumen_piezas[p["estado"]] = resumen_piezas.get(p["estado"], 0) + 1
+    piezas_con_caries = len({(f["paciente_id"], f["pieza"]) for f in con_caries})
 
     # --- Alertas del almacén: falta stock, está por vencer o está malogrado --
     # Son tres cosas distintas: un instrumental puede tener stock de sobra y
@@ -151,7 +150,7 @@ def index():
         proximas=proximas,
         pendientes_total=pendientes_total,
         ultimos_pacientes=ultimos_pacientes,
-        resumen_piezas=resumen_piezas,
+        piezas_con_caries=piezas_con_caries,
         alertas_stock_bajo=alertas_stock_bajo,
         alertas_vencimiento=alertas_vencimiento,
         alertas_mal_estado=alertas_mal_estado,

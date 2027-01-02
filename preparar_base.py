@@ -27,6 +27,8 @@ from services.fechas import hoy
 from services.seguridad import clave_temporal
 
 USUARIO_APP = "krizdent_app"
+NOMBRES_DEMO = ["Lucía Demostración Ríos", "Mateo Ejemplo Salas", "Valeria Ficticia Torres",
+                "Bruno Simulado Paz", "Carmen Inventada Luna", "Diego Muestra Vega"]
 LOCAL = RAIZ / ".env.local"
 ACCESOS = RAIZ / "ACCESOS-PRUEBA.txt"
 
@@ -135,6 +137,32 @@ def cargar_demo(con) -> None:
     print(f"Pacientes inventados listos. Usuarios y contraseñas en {ACCESOS.name}")
 
 
+RECETAS_DEMO = [
+    ("00000001", 12, "Ibuprofeno 400 mg, tabletas\nTomar 1 tableta cada 8 horas por 3 días, después de los alimentos."),
+    ("00000002", 9, "Clorhexidina 0.12 %, enjuague bucal\nEnjuagar 15 ml por 30 segundos, 2 veces al día por 7 días."),
+    ("00000003", 7, "Paracetamol 500 mg, tabletas\nTomar 1 tableta cada 8 horas por 2 días si hay dolor."),
+    ("00000004", 5, "Pasta dental con flúor 1450 ppm\nCepillado 2 veces al día con ayuda de un adulto."),
+    ("00000005", 3, "Clorhexidina 0.12 %, enjuague bucal\nEnjuagar 15 ml por 30 segundos, 2 veces al día por 7 días.\n\n"
+                    "Retirar la prótesis para dormir."),
+    ("00000006", 1, "Naproxeno 275 mg, tabletas\nTomar 1 tableta cada 12 horas por 3 días, después de los alimentos."),
+]
+
+
+def cargar_recetas_demo(con) -> None:
+    """Recetas de prueba, solo para los pacientes inventados y una sola vez."""
+    nuevas = 0
+    for documento, dias, texto in RECETAS_DEMO:
+        nuevas += con.execute(
+            "insert into recetas (clinica_id, paciente_id, fecha, contenido, odontologo_nombre) "
+            "select p.clinica_id, p.id, %s, %s, 'Dra. Prueba Uno' from pacientes p "
+            "where p.documento = %s and p.nombre = any(%s) "
+            "and not exists (select 1 from recetas r where r.paciente_id = p.id)",
+            (hoy() - timedelta(days=dias), f"PRUEBA: {texto}\n\nRECETA DE PRUEBA, SIN VALIDEZ MÉDICA",
+             documento, NOMBRES_DEMO)).rowcount
+    if nuevas:
+        print(f"Recetas de prueba agregadas: {nuevas}")
+
+
 def escribir_configuracion(url: str) -> None:
     valores = dict(dotenv_values(LOCAL)) if LOCAL.exists() else {}
     valores["DATABASE_URL"] = url
@@ -167,6 +195,7 @@ def main() -> int:
             crear_tablas(con)
             if a.demo:
                 cargar_demo(con)
+                cargar_recetas_demo(con)
     except psycopg.OperationalError as e:
         print(f"No se pudo conectar a PostgreSQL: {e}")
         return 1

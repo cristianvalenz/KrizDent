@@ -1,5 +1,7 @@
 """Alta, baja y modificación de pacientes + vista de detalle."""
 
+from datetime import datetime
+
 from flask import (Blueprint, Response, abort, flash, jsonify, redirect,
                    render_template, request, url_for)
 
@@ -11,6 +13,7 @@ from services.constantes import (ARCADAS, CARAS_PIEZA, ESTADOS_CARA,
 from services.documentos import TIPOS_DOCUMENTO, validar_documento
 from services.historial_pdf import generar_historial_pdf
 from services.auth import contiene, ins, sel, upd
+from services.fechas import ahora
 
 
 bp = Blueprint("pacientes", __name__, url_prefix="/pacientes")
@@ -159,6 +162,11 @@ def detalle(paciente_id):
         .order("fecha_hora", desc=True).execute().data or []
     )
 
+    # Vienen de la más lejana a la más antigua: la última que aún no pasa es la próxima.
+    proxima_cita = next(
+        (c for c in reversed(citas) if c["estado"] == "pendiente"
+         and datetime.fromisoformat(c["fecha_hora"]) >= ahora()), None)
+
     entradas = (
         sel("historial", "*, historial_imagenes(*)")
         .eq("paciente_id", paciente_id)
@@ -257,6 +265,7 @@ def detalle(paciente_id):
         "pacientes/detalle.html",
         paciente=paciente,
         citas=citas,
+        proxima_cita=proxima_cita,
         entradas=entradas,
         recetas=recetas,
         odontograma=odontograma,

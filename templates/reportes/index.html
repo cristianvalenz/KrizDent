@@ -68,17 +68,17 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
 <script>
   const COLOR_AZUL = "#1B6E8C";
   const COLOR_VERDE = "#2E8B6E";
-  const COLOR_TINTA = "#16232E";
+  const COLOR_BARRA = "#1B6E8C";
 
   new Chart(document.getElementById("grafico-ingresos"), {
     type: "bar",
     data: {
       labels: {{ etiquetas_mes | tojson }},
-      datasets: [{ label: "Ingresos", data: {{ ingresos | tojson }}, backgroundColor: COLOR_AZUL, borderRadius: 4 }],
+      datasets: [{ label: "Ingresos", data: {{ ingresos | tojson }}, backgroundColor: COLOR_AZUL, borderRadius: 2, maxBarThickness: 48 }],
     },
     options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } },
   });
@@ -99,7 +99,7 @@
     data: {
       labels: {{ top_tratamientos | map(attribute=0) | list | tojson }},
       datasets: [{ label: "Veces realizado", data: {{ top_tratamientos | map(attribute=1) | list | tojson }},
-                   backgroundColor: COLOR_TINTA, borderRadius: 4 }],
+                   backgroundColor: COLOR_BARRA, borderRadius: 2, maxBarThickness: 26 }],
     },
     options: {
       indexAxis: "y",

@@ -88,7 +88,7 @@ def editar(entrada_id):
         except ErrorSubida as e:
             flash(str(e), "warning")
 
-    flash("Entrada actualizada.", "success")
+    flash("Evolución corregida.", "success")
     return redirect(url_for("pacientes.detalle", paciente_id=paciente_id))
 
 
